@@ -245,8 +245,8 @@ used_model = None
 last_err = "알 수 없는 오류"
 for round_no in range(3):
     if round_no > 0:
-        print("재시도 라운드 %d — 20초 뒤 다시 시도합니다." % (round_no + 1), flush=True)
-        time.sleep(20 * round_no)
+        print("재시도 라운드 %d — 60초 뒤 다시 시도합니다." % (round_no + 1), flush=True)
+        time.sleep(60 * round_no)
     for model in models:
         for attempt in range(1, 4):
             try:
@@ -305,7 +305,11 @@ for round_no in range(3):
                         last_err = "%s → %s: %s" % (model, type(retry_err).__name__, retry_err)
                 if e.code in (400, 401, 403, 404):
                     break
-                time.sleep(5 * attempt)
+                if e.code in (429, 500, 502, 503, 504):
+                    # 쿼터(429)·혼잡(5xx)은 짧은 간격으로 다시 때리면 계속 막힙니다. 넉넉히 쉬었다 갑니다.
+                    time.sleep(40 + 25 * attempt)
+                else:
+                    time.sleep(5 * attempt)
             except Exception as e:  # noqa: BLE001 — 네트워크·시간 초과 모두 같은 방식으로 재시도
                 print("[%s] 시도 %d 실패 — %s: %s" % (model, attempt, type(e).__name__, e), flush=True)
                 last_err = "%s → %s: %s" % (model, type(e).__name__, e)
