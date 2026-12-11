@@ -203,64 +203,6 @@ def finish_reason(data):
         return ""
 
 
-data, used_model, last_err = None, None, "알 수 없는 오류"
-for round_no in range(2):
-    if round_no > 0:
-        print("모든 모델이 혼잡했습니다. 20초 뒤 한 번 더 시도합니다.", flush=True)
-        time.sleep(20)
-    for model in models:
-        for attempt in range(1, 4):
-            try:
-                resp_data = call(model)
-                if finish_reason(resp_data) == "MAX_TOKENS":
-                    print("[%s] 시도 %d — 출력 한도(MAX_TOKENS)로 잘렸습니다. 다시 시도합니다." % (model, attempt), flush=True)
-                    last_err = "%s → MAX_TOKENS" % model
-                    time.sleep(5 * attempt)
-                    continue
-                data, used_model = resp_data, model
-                break
-            except urllib.error.HTTPError as e:
-                detail = e.read().decode("utf-8", "replace")
-                print("[%s] 시도 %d 실패 — HTTP %s: %s" % (model, attempt, e.code, detail[:400]), flush=True)
-                last_err = "%s → HTTP %s: %s" % (model, e.code, detail[:300])
-                if e.code == 400 and THINKING_BUDGET is not None and "thinking" in detail.lower():
-                    print("[%s] thinkingConfig 미지원 — 추론 예산 없이 다시 시도합니다." % model, flush=True)
-                    try:
-                        resp_data = call(model, None)
-                        if finish_reason(resp_data) == "MAX_TOKENS":
-                            last_err = "%s → MAX_TOKENS" % model
-                            continue
-                        data, used_model = resp_data, model
-                        break
-                    except Exception as retry_err:  # noqa: BLE001
-                        last_err = "%s → %s: %s" % (model, type(retry_err).__name__, retry_err)
-                if e.code in (400, 401, 403, 404):
-                    break
-                time.sleep(5 * attempt)
-            except Exception as e:  # noqa: BLE001 — 네트워크·시간 초과 모두 같은 방식으로 재시도
-                print("[%s] 시도 %d 실패 — %s: %s" % (model, attempt, type(e).__name__, e), flush=True)
-                last_err = "%s → %s: %s" % (model, type(e).__name__, e)
-                time.sleep(5 * attempt)
-        if data:
-            break
-    if data:
-        break
-
-if not data:
-    print("Gemini 호출이 모두 실패했습니다. 마지막 오류 — %s" % last_err, file=sys.stderr)
-    sys.exit(1)
-print("사용 모델: %s" % used_model, flush=True)
-
-try:
-    raw = data["candidates"][0]["content"]["parts"][0]["text"].strip()
-except (KeyError, IndexError):
-    print("Gemini 응답 형식이 예상과 다릅니다: %s" % json.dumps(data)[:1200], file=sys.stderr)
-    sys.exit(1)
-
-if raw.startswith("```"):
-    raw = raw.split("\n", 1)[1] if "\n" in raw else raw
-    if raw.rstrip().endswith("```"):
-        raw = raw.rstrip()[:-3]
 def parse_answer(text):
     """Gemini 가 돌려준 JSON 을 읽습니다.
 
@@ -274,8 +216,9 @@ def parse_answer(text):
     if start >= 0 and end > start:
         candidates.append(text[start:end + 1])
     for candidate in list(candidates):
-        # 올바르지 않은 \x 이스케이프를 \\x 로 되돌리고, 문자열 안의 실제 제어문자(줄바꿈·탭)를 허용
+        # 올바르지 않은 \x 이스케이프를 \\x 로 되돌립니다.
         candidates.append(re.sub(r'\\(?![\\"/bfnrtu])', r'\\\\', candidate))
+    last_err = None
     for candidate in candidates:
         for strict in (True, False):
             try:
@@ -285,14 +228,97 @@ def parse_answer(text):
     raise last_err
 
 
-try:
-    result = parse_answer(raw)
-except json.JSONDecodeError as err:
-    usage = data.get("usageMetadata") or {}
-    print("응답 진단 — finishReason=%s, 길이=%d bytes, usage=%s, 마지막 오류=%s" % (
-        finish_reason(data) or "?", len(raw.encode("utf-8")), json.dumps(usage, ensure_ascii=False), err), flush=True)
-    print("Gemini 응답을 JSON으로 읽지 못했습니다:\n" + raw[:1500] + "\n...\n" + raw[-1200:], file=sys.stderr)
+def truncation_issue(result):
+    """AI 가 파일 내용을 끝까지 옮겨 적지 못한 경우를 찾습니다."""
+    for item in result.get("files", []):
+        path = str(item.get("path", ""))
+        content = item.get("content")
+        if not isinstance(content, str):
+            continue
+        if path.endswith(".html") and "</html>" not in content[-3000:]:
+            return "%s 가 끝까지 오지 않았습니다 (%d bytes)" % (path, len(content.encode("utf-8")))
+    return ""
+
+
+result = None
+used_model = None
+last_err = "알 수 없는 오류"
+for round_no in range(3):
+    if round_no > 0:
+        print("재시도 라운드 %d — 20초 뒤 다시 시도합니다." % (round_no + 1), flush=True)
+        time.sleep(20 * round_no)
+    for model in models:
+        for attempt in range(1, 4):
+            try:
+                resp_data = call(model)
+                reason = finish_reason(resp_data)
+                if reason == "MAX_TOKENS":
+                    print("[%s] 시도 %d — 출력 한도(MAX_TOKENS)로 잘렸습니다. 다시 시도합니다." % (model, attempt), flush=True)
+                    last_err = "%s → MAX_TOKENS" % model
+                    time.sleep(5 * attempt)
+                    continue
+                try:
+                    raw = resp_data["candidates"][0]["content"]["parts"][0]["text"].strip()
+                except (KeyError, IndexError, TypeError):
+                    print("[%s] 시도 %d — 응답에 텍스트가 없습니다: %s" % (
+                        model, attempt, json.dumps(resp_data, ensure_ascii=False)[:600]), flush=True)
+                    last_err = "%s → 응답 형식 이상" % model
+                    continue
+                if raw.startswith("```"):
+                    raw = raw.split("\n", 1)[1] if "\n" in raw else raw
+                    if raw.rstrip().endswith("```"):
+                        raw = raw.rstrip()[:-3]
+                try:
+                    parsed = parse_answer(raw)
+                except json.JSONDecodeError as err:
+                    usage = resp_data.get("usageMetadata") or {}
+                    print("응답 진단 — finishReason=%s, 길이=%d bytes, usage=%s, 마지막 오류=%s" % (
+                        reason or "?", len(raw.encode("utf-8")),
+                        json.dumps(usage, ensure_ascii=False), err), flush=True)
+                    print("Gemini 응답을 JSON으로 읽지 못했습니다:\n" + raw[:1200] + "\n...\n" + raw[-800:],
+                          file=sys.stderr)
+                    last_err = "%s → JSON 파싱 실패: %s" % (model, err)
+                    continue
+                bad = truncation_issue(parsed)
+                if bad:
+                    print("[%s] 시도 %d — 응답이 중간에서 끊겼습니다: %s" % (model, attempt, bad), flush=True)
+                    last_err = "%s → %s" % (model, bad)
+                    continue
+                result, used_model = parsed, model
+                break
+            except urllib.error.HTTPError as e:
+                detail = e.read().decode("utf-8", "replace")
+                print("[%s] 시도 %d 실패 — HTTP %s: %s" % (model, attempt, e.code, detail[:400]), flush=True)
+                last_err = "%s → HTTP %s: %s" % (model, e.code, detail[:300])
+                if e.code == 400 and THINKING_BUDGET is not None and "thinking" in detail.lower():
+                    print("[%s] thinkingConfig 미지원 — 추론 예산 없이 다시 시도합니다." % model, flush=True)
+                    try:
+                        without_budget = call(model, None)
+                        if finish_reason(without_budget) != "MAX_TOKENS":
+                            raw2 = without_budget["candidates"][0]["content"]["parts"][0]["text"].strip()
+                            parsed2 = parse_answer(raw2)
+                            if not truncation_issue(parsed2):
+                                result, used_model = parsed2, model
+                                break
+                        last_err = "%s → MAX_TOKENS" % model
+                    except Exception as retry_err:  # noqa: BLE001
+                        last_err = "%s → %s: %s" % (model, type(retry_err).__name__, retry_err)
+                if e.code in (400, 401, 403, 404):
+                    break
+                time.sleep(5 * attempt)
+            except Exception as e:  # noqa: BLE001 — 네트워크·시간 초과 모두 같은 방식으로 재시도
+                print("[%s] 시도 %d 실패 — %s: %s" % (model, attempt, type(e).__name__, e), flush=True)
+                last_err = "%s → %s: %s" % (model, type(e).__name__, e)
+                time.sleep(5 * attempt)
+        if result:
+            break
+    if result:
+        break
+
+if not result:
+    print("Gemini 호출이 모두 실패했습니다. 마지막 오류 — %s" % last_err, file=sys.stderr)
     sys.exit(1)
+print("사용 모델: %s" % used_model, flush=True)
 
 
 def allowed(path):
