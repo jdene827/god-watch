@@ -64,6 +64,15 @@ class MainActivity : Activity() {
         setContentView(container)
         rootContainer = container
 
+        // 0) 지난 실행이 try/catch 로도 못 잡는 지점(WebView 내부 스레드 등)에서 죽었다면,
+        //    또 조용히 꺼지는 대신 원인을 화면에 보여 줍니다. (사용자가 캡처해서 보낼 수 있음)
+        val lastCrash = readLastCrash()
+        if (lastCrash != null) {
+            showCrashReport(lastCrash)
+            return
+        }
+        installCrashHandler()
+
         if (BuildConfig.DEBUG) {
             // 디버그 빌드에서만 원격 디버깅을 켭니다. 실패해도 무시합니다.
             try {
@@ -159,16 +168,36 @@ class MainActivity : Activity() {
 
     /** WebView 를 못 띄웠을 때 보여 줄 안내 화면. 누르면 앱을 다시 시작합니다. */
     private fun showFallback(message: String) {
+        showFullScreenMessage(message, onTap = { recreate() })
+    }
+
+    /** 지난 실행의 크래시 기록을 보여 줍니다. 누르면 기록을 지우고 다시 시작합니다. */
+    private fun showCrashReport(text: String) {
+        showFullScreenMessage(
+            "지난 실행이 오류로 종료되었습니다.\n아래 내용을 캡처해서 보내 주시면 원인을 찾을 수 있습니다.\n\n" +
+                text.take(1200) +
+                "\n\n(화면을 누르면 기록을 지우고 다시 시작합니다)",
+            onTap = {
+                try {
+                    java.io.File(filesDir, CRASH_FILE).delete()
+                } catch (_: Throwable) {
+                }
+                recreate()
+            }
+        )
+    }
+
+    private fun showFullScreenMessage(message: String, onTap: () -> Unit) {
         val container = rootContainer ?: return
         val text = TextView(this).apply {
             text = message
             setTextColor(Color.parseColor("#E8EEFC"))
-            textSize = 15f
+            textSize = 13f
             gravity = Gravity.CENTER
             setPadding(48, 48, 48, 48)
             setBackgroundColor(BG_COLOR)
             isClickable = true
-            setOnClickListener { recreate() }
+            setOnClickListener { onTap() }
         }
         container.removeAllViews()
         container.addView(
@@ -178,6 +207,49 @@ class MainActivity : Activity() {
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
         )
+    }
+
+    /**
+     * 다음 실행에서 원인을 볼 수 있도록 잡지 못한 예외를 파일로 남깁니다.
+     * (try/catch 는 이 스레드의 동기 예외만 잡습니다. WebView 내부 스레드처럼
+     *  비동기로 터지는 예외는 여기서 기록해야 다음 실행에서 볼 수 있습니다)
+     */
+    private fun installCrashHandler() {
+        try {
+            val previous = Thread.getDefaultUncaughtExceptionHandler()
+            Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+                try {
+                    val text = buildString {
+                        append("시각: ").append(java.text.SimpleDateFormat(
+                            "yyyy-MM-dd HH:mm:ss", java.util.Locale.KOREA
+                        ).format(java.util.Date())).append('\n')
+                        append("기기: ").append(Build.MANUFACTURER).append(' ')
+                            .append(Build.MODEL).append(" / Android ").append(Build.VERSION.RELEASE)
+                            .append(" (API ").append(Build.VERSION.SDK_INT).append(")\n")
+                        append("스레드: ").append(thread.name).append('\n')
+                        append("버전: ").append(BuildConfig.VERSION_NAME).append('\n')
+                        append("오류: ").append(error.javaClass.name).append(": ")
+                            .append(error.message ?: "").append('\n')
+                        append("\n")
+                        append(error.stackTrace.take(12).joinToString("\n") { "  at $it" })
+                    }
+                    java.io.File(filesDir, CRASH_FILE).writeText(text)
+                    Log.e(TAG, "크래시 기록 저장", error)
+                } catch (_: Throwable) {
+                    // 기록에 실패해도 원래 동작(종료)은 그대로입니다.
+                }
+                previous?.uncaughtException(thread, error)
+            }
+        } catch (t: Throwable) {
+            Log.w(TAG, "크래시 기록기 설치 실패", t)
+        }
+    }
+
+    private fun readLastCrash(): String? = try {
+        val file = java.io.File(filesDir, CRASH_FILE)
+        if (file.exists()) file.readText().trim().ifEmpty { null } else null
+    } catch (t: Throwable) {
+        null
     }
 
     private fun describe(t: Throwable): String {
@@ -287,6 +359,7 @@ class MainActivity : Activity() {
         const val TAG = "GodWatch"
         const val DOMAIN = "appassets.androidplatform.net"
         const val PAGE_URL = "https://$DOMAIN/assets/www/index.html"
+        const val CRASH_FILE = "last_crash.txt"
         val BG_COLOR: Int = Color.parseColor("#070B14")
     }
 }

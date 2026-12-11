@@ -19,6 +19,8 @@
 - `onPause`/`onResume`/`onDestroy`/뒤로가기도 `webView != null` 가드를 두고 예외를 삼킵니다.
 - 웹 쪽도 부팅 예외를 `window.onerror` 로 잡아 검은 화면 대신 원인을 표시하고,
   WebGL 을 못 열면 안내 문구를 남깁니다. 부팅 성공 시 `godwatch:ready` 를 logcat 에 남깁니다.
+- 그래도 잡지 못한 예외(WebView 내부 스레드 등)는 앱 내부 `last_crash.txt` 에 기록되고,
+  **다음 실행 화면에 그 내용이 그대로 나옵니다**(누르면 지우고 다시 시작). 조용히 꺼지는 일을 없애기 위한 장치입니다.
 - **에뮬레이터 실행 검증 CI**(`docs/launch-smoke.yml`)를 추가했습니다.
   빌드만 통과하고 실행이 안 되는 일을 막기 위해, 에뮬레이터에서 앱을 실제로 띄워
   프로세스 생존·크래시 버퍼·`godwatch:ready` 를 확인합니다.
