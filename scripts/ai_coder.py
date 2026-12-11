@@ -1,0 +1,285 @@
+#!/usr/bin/env python3
+"""Gemini AI Coder — 이슈 내용대로 코드를 고쳐 파일로 저장합니다. (신 관전)
+
+워크플로(docs/ci.yml → .github/workflows/ci.yml)의 '실행 (scripts/ci.sh)' 단계에서
+호출됩니다. rider-remote 에서 검증된 구조를 그대로 쓰되, 다음이 다릅니다.
+
+  * 파일 개수 20개 제한 없음 — `app/src/**` 의 주요 소스·웹 파일을 모두 읽습니다.
+    (vendor/three.min.js 같은 라이브러리 원본과 큰 바이너리는 제외)
+  * 모델 폴백 순서: gemini-4-hydrogen → gemini-3.8-flash → gemini-3.5-flash-lite
+
+입력:
+  - /tmp/issue_title.txt, /tmp/issue_body.txt, /tmp/comment_body.txt
+  - GEMINI_API_KEY, GEMINI_MODELS, ISSUE_NUMBER 환경변수
+출력:
+  - 변경된 파일들 (작업 폴더에 직접 기록)
+  - /tmp/ai_summary.txt (PR 본문에 쓸 요약)
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+
+MAX_FILE_CHARS = 220000         # 이보다 큰 파일은 읽지 않습니다 (미니파이 라이브러리 등)
+TOTAL_BUDGET_CHARS = 700000     # 프롬프트에 넣는 소스 총량
+SKIP_PARTS = ("vendor/", ".min.js", ".min.css", "/build/", ".png", ".jpg", ".webp", ".keystore", ".jar")
+
+api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+if not api_key:
+    print("GEMINI_API_KEY가 비어 있습니다. 저장소 Settings → Secrets and variables → Actions 에 등록해 주세요.", file=sys.stderr)
+    sys.exit(1)
+
+
+def read(path):
+    if not os.path.exists(path):
+        return ""
+    with open(path, "r", encoding="utf-8") as f:
+        return f.read().strip()
+
+
+issue_number = os.environ.get("ISSUE_NUMBER", "")
+title = read("/tmp/issue_title.txt")
+body = read("/tmp/issue_body.txt")
+comment = read("/tmp/comment_body.txt")
+spec = read("SPEC.md")
+readme = read("README.md")
+
+# ------------------------------------------------------------------ 파일 수집
+files = subprocess.check_output(
+    ["git", "ls-files", "app/src", "docs", "SPEC.md", "README.md"], text=True
+).splitlines()
+
+readable = []
+for path in files:
+    if any(p in path for p in SKIP_PARTS):
+        continue
+    if not os.path.exists(path):
+        continue
+    try:
+        size = os.path.getsize(path)
+    except OSError:
+        continue
+    if size == 0 or size > MAX_FILE_CHARS:
+        continue
+    readable.append(path)
+
+# 웹/코드 파일을 앞쪽에 (수정이 잦은 파일 우선)
+def priority(p):
+    order = (".html", ".kt", ".xml", ".kts", ".py", ".sh", ".md", ".yml")
+    for i, ext in enumerate(order):
+        if p.endswith(ext):
+            return i
+    return len(order)
+
+readable.sort(key=priority)
+
+sources = {}
+used = 0
+for path in readable:
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as f:
+            text = f.read()
+    except OSError:
+        continue
+    if used + len(text) > TOTAL_BUDGET_CHARS and path not in ("app/src/main/assets/www/index.html",):
+        continue
+    sources[path] = text
+    used += len(text)
+
+GAME_FILE = "app/src/main/assets/www/index.html"
+if GAME_FILE not in sources:
+    print("게임 본체(%s)를 프롬프트에 넣지 못했습니다. 읽기 한도를 확인하세요." % GAME_FILE, file=sys.stderr)
+    sys.exit(1)
+
+file_list = "\n".join(readable)
+print("읽은 파일 %d개 / 목록 %d개 / %d자" % (len(sources), len(readable), used), flush=True)
+
+source_block = "\n\n".join(
+    "<<<FILE %s>>>\n%s\n<<<END %s>>>" % (p, sources[p], p) for p in sources
+)
+
+prompt = """You are an Android + WebGL coding assistant working on repository jdene827/god-watch.
+
+The product is "신 관전 (God Watch)": a god-view 3D sandbox where the player watches 4 randomly
+generated tribes evolve from 원시시대 to 미래 and may only change time speed, weather, and give
+blessings. The app is one full-screen Android WebView showing app/src/main/assets/www/index.html,
+which is a single self-contained Three.js page (no npm, no build step, no bundler).
+
+Obey SPEC.md strictly:
+- Do NOT add any Android permission, Gradle dependency, or library. Three.js is vendored at
+  app/src/main/assets/www/vendor/three.min.js: never read, edit, rename or delete it.
+- Never write to `.github/`, `gradle/`, `gradle.properties`, `settings.gradle.kts`,
+  root `build.gradle.kts`, `app/build.gradle.kts`, `scripts/`, or keystore files.
+- Only edit files under `app/src/` (except `vendor/`), plus `README.md`, `SPEC.md`, `docs/`.
+- Keep index.html a single file: no external script tags, no imports, no new assets.
+- Keep the WebView contract: window.godwatchBack() returns true only when it handled the back
+  press, and window.godwatchSave() persists the world.
+- All user-facing text in Korean. Every name/era/weather word followed by a particle must go
+  through the J() helper (J(word, '이/가') etc). Never hardcode 이/가/을/를/은/는 after a
+  variable name — that is the bug the previous prototype shipped with.
+- If you change the localStorage save schema, bump `v` in save/load and keep old saves loading
+  gracefully or starting a fresh world.
+- Performance: it runs on a Galaxy S24 Ultra phone at 60fps. Do not add per-frame allocations
+  or per-frame DOM writes that scale with villager count.
+- Keep the code ES2017-safe (no optional chaining, no object spread, no class fields): the page
+  is validated with a strict parser.
+
+=== SPEC.md ===
+{spec}
+
+=== README.md ===
+{readme}
+
+=== Issue #{issue_number}: {title} ===
+{body}
+
+Extra command from a comment:
+{comment}
+
+Repository files ({file_count} readable):
+{file_list}
+
+Current source files:
+{sources}
+
+Return ONLY valid JSON in this exact schema:
+{{
+  "summary": "short Korean summary of the change (1-3 lines)",
+  "files": [
+    {{"path": "app/src/main/assets/www/index.html", "content": "full updated file content"}}
+  ]
+}}
+Return the complete file content for every file you change, not a diff. Only include files you
+actually change. If nothing should change, return an empty files array.
+""".format(
+    spec=spec, readme=readme, issue_number=issue_number, title=title, body=body,
+    comment=comment, file_list=file_list, file_count=len(readable), sources=source_block,
+)
+
+models = [m.strip() for m in os.environ.get(
+    "GEMINI_MODELS", "gemini-4-hydrogen,gemini-3.8-flash,gemini-3.5-flash-lite"
+).split(",") if m.strip()]
+print("모델 후보: " + " → ".join(models), flush=True)
+
+
+def call(model):
+    url = "https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent" % model
+    payload = json.dumps({
+        "contents": [{"parts": [{"text": prompt}]}],
+        "generationConfig": {
+            "responseMimeType": "application/json",
+            "temperature": 0.2,
+            "maxOutputTokens": 65536,
+        },
+    }).encode("utf-8")
+    req = urllib.request.Request(
+        url, data=payload,
+        headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
+    )
+    with urllib.request.urlopen(req, timeout=240) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+data, used_model, last_err = None, None, "알 수 없는 오류"
+for round_no in range(2):
+    if round_no > 0:
+        print("모든 모델이 혼잡했습니다. 20초 뒤 한 번 더 시도합니다.", flush=True)
+        time.sleep(20)
+    for model in models:
+        for attempt in range(1, 4):
+            try:
+                data, used_model = call(model), model
+                break
+            except urllib.error.HTTPError as e:
+                detail = e.read().decode("utf-8", "replace")
+                print("[%s] 시도 %d 실패 — HTTP %s: %s" % (model, attempt, e.code, detail[:400]), flush=True)
+                last_err = "%s → HTTP %s: %s" % (model, e.code, detail[:300])
+                if e.code in (400, 401, 403, 404):
+                    break
+                time.sleep(5 * attempt)
+            except Exception as e:  # noqa: BLE001 — 네트워크·시간 초과 모두 같은 방식으로 재시도
+                print("[%s] 시도 %d 실패 — %s: %s" % (model, attempt, type(e).__name__, e), flush=True)
+                last_err = "%s → %s: %s" % (model, type(e).__name__, e)
+                time.sleep(5 * attempt)
+        if data:
+            break
+    if data:
+        break
+
+if not data:
+    print("Gemini 호출이 모두 실패했습니다. 마지막 오류 — %s" % last_err, file=sys.stderr)
+    sys.exit(1)
+print("사용 모델: %s" % used_model, flush=True)
+
+try:
+    raw = data["candidates"][0]["content"]["parts"][0]["text"].strip()
+except (KeyError, IndexError):
+    print("Gemini 응답 형식이 예상과 다릅니다: %s" % json.dumps(data)[:1200], file=sys.stderr)
+    sys.exit(1)
+
+if raw.startswith("```"):
+    raw = raw.split("\n", 1)[1] if "\n" in raw else raw
+    if raw.rstrip().endswith("```"):
+        raw = raw.rstrip()[:-3]
+try:
+    result = json.loads(raw)
+except json.JSONDecodeError:
+    start, end = raw.find("{"), raw.rfind("}")
+    if start >= 0 and end > start:
+        try:
+            result = json.loads(raw[start:end + 1])
+        except json.JSONDecodeError:
+            print("Gemini 응답을 JSON으로 읽지 못했습니다:\n" + raw[:1500], file=sys.stderr)
+            sys.exit(1)
+    else:
+        print("Gemini 응답을 JSON으로 읽지 못했습니다:\n" + raw[:1500], file=sys.stderr)
+        sys.exit(1)
+
+
+def allowed(path):
+    if not path or ".." in path or path.startswith("/"):
+        return False
+    blocked = (".github/", "keystore", "gradle.properties", "local.properties", "gradle/",
+               "scripts/", "vendor/", "build.gradle.kts", "settings.gradle.kts")
+    if any(b in path for b in blocked):
+        return False
+    return (path.startswith("app/src/") or path in ("README.md", "SPEC.md")
+            or path.startswith("docs/"))
+
+
+changed = 0
+for item in result.get("files", []):
+    path = str(item.get("path", "")).lstrip("/")
+    content = item.get("content", "")
+    if not allowed(path):
+        print("건너뜀(허용되지 않은 경로): %s" % path)
+        continue
+    if not isinstance(content, str) or not content.strip():
+        print("건너뜀(내용 없음): %s" % path)
+        continue
+    if len(content) > 400000:
+        print("건너뜀(너무 큼): %s" % path)
+        continue
+    # 기존 파일을 절반 이하로 줄이는 응답은 잘린 것으로 보고 거부합니다.
+    if os.path.exists(path):
+        old_size = os.path.getsize(path)
+        if old_size > 2000 and len(content.encode("utf-8")) < old_size * 0.5:
+            print("건너뜀(잘린 응답으로 의심): %s (%d → %d 바이트)" % (
+                path, old_size, len(content.encode("utf-8"))))
+            continue
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(content)
+    print("수정: %s" % path)
+    changed += 1
+
+with open("/tmp/ai_summary.txt", "w", encoding="utf-8") as f:
+    f.write(result.get("summary") or "AI 수정 완료")
+
+if changed == 0:
+    print("변경된 파일이 없습니다.", file=sys.stderr)
+    sys.exit(1)
