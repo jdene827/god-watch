@@ -25,6 +25,10 @@ import urllib.error
 import urllib.request
 
 MAX_FILE_CHARS = 220000         # 이보다 큰 파일은 읽지 않습니다 (미니파이 라이브러리 등)
+
+# 추론(thinking) 토큰 예산. None 이면 thinkingConfig 를 보내지 않는다(모델 기본값).
+# 65536 출력 예산 중 추론이 대부분을 먹으면 마지막 파일이 잘리므로 낮게 고정한다.
+THINKING_BUDGET = 1024
 TOTAL_BUDGET_CHARS = 700000     # 프롬프트에 넣는 소스 총량
 SKIP_PARTS = ("vendor/", ".min.js", ".min.css", "/build/", ".png", ".jpg", ".webp", ".keystore", ".jar")
 
@@ -166,15 +170,20 @@ models = [m.strip() for m in os.environ.get(
 print("모델 후보: " + " → ".join(models), flush=True)
 
 
-def call(model):
+def call(model, thinking_budget=THINKING_BUDGET):
     url = "https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent" % model
+    generation = {
+        "responseMimeType": "application/json",
+        "temperature": 0.2,
+        "maxOutputTokens": 65536,
+    }
+    # index.html(약 81KB)을 통째로 돌려받아야 하는데, 추론(thinking) 토큰이 maxOutputTokens
+    # 를 먹으면 JSON 이 중간에서 잘려 파싱에 실패한다(2026-12-11 이슈 #1 첫 실행 실패).
+    if thinking_budget is not None:
+        generation["thinkingConfig"] = {"thinkingBudget": thinking_budget}
     payload = json.dumps({
         "contents": [{"parts": [{"text": prompt}]}],
-        "generationConfig": {
-            "responseMimeType": "application/json",
-            "temperature": 0.2,
-            "maxOutputTokens": 65536,
-        },
+        "generationConfig": generation,
     }).encode("utf-8")
     req = urllib.request.Request(
         url, data=payload,
@@ -182,6 +191,13 @@ def call(model):
     )
     with urllib.request.urlopen(req, timeout=240) as resp:
         return json.loads(resp.read().decode("utf-8"))
+
+
+def finish_reason(data):
+    try:
+        return str(data["candidates"][0].get("finishReason") or "")
+    except (KeyError, IndexError, TypeError, AttributeError):
+        return ""
 
 
 data, used_model, last_err = None, None, "알 수 없는 오류"
@@ -192,12 +208,29 @@ for round_no in range(2):
     for model in models:
         for attempt in range(1, 4):
             try:
-                data, used_model = call(model), model
+                resp_data = call(model)
+                if finish_reason(resp_data) == "MAX_TOKENS":
+                    print("[%s] 시도 %d — 출력 한도(MAX_TOKENS)로 잘렸습니다. 다시 시도합니다." % (model, attempt), flush=True)
+                    last_err = "%s → MAX_TOKENS" % model
+                    time.sleep(5 * attempt)
+                    continue
+                data, used_model = resp_data, model
                 break
             except urllib.error.HTTPError as e:
                 detail = e.read().decode("utf-8", "replace")
                 print("[%s] 시도 %d 실패 — HTTP %s: %s" % (model, attempt, e.code, detail[:400]), flush=True)
                 last_err = "%s → HTTP %s: %s" % (model, e.code, detail[:300])
+                if e.code == 400 and THINKING_BUDGET is not None and "thinking" in detail.lower():
+                    print("[%s] thinkingConfig 미지원 — 추론 예산 없이 다시 시도합니다." % model, flush=True)
+                    try:
+                        resp_data = call(model, None)
+                        if finish_reason(resp_data) == "MAX_TOKENS":
+                            last_err = "%s → MAX_TOKENS" % model
+                            continue
+                        data, used_model = resp_data, model
+                        break
+                    except Exception as retry_err:  # noqa: BLE001
+                        last_err = "%s → %s: %s" % (model, type(retry_err).__name__, retry_err)
                 if e.code in (400, 401, 403, 404):
                     break
                 time.sleep(5 * attempt)
@@ -229,6 +262,9 @@ try:
     result = json.loads(raw)
 except json.JSONDecodeError:
     start, end = raw.find("{"), raw.rfind("}")
+    usage = data.get("usageMetadata") or {}
+    print("응답 진단 — finishReason=%s, 길이=%d bytes, usage=%s" % (
+        finish_reason(data) or "?", len(raw.encode("utf-8")), json.dumps(usage, ensure_ascii=False)), flush=True)
     if start >= 0 and end > start:
         try:
             result = json.loads(raw[start:end + 1])
