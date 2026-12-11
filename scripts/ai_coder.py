@@ -157,6 +157,9 @@ Return ONLY valid JSON in this exact schema:
     {{"path": "app/src/main/assets/www/index.html", "content": "full updated file content"}}
   ]
 }}
+Inside the JSON strings, a backslash that is part of the code (for example a JS regex) must be
+written as two backslashes, and a line break must be written as the two characters backslash-n.
+The content value must be the complete file, but the JSON itself has to stay parseable.
 Return the complete file content for every file you change, not a diff. Only include files you
 actually change. If nothing should change, return an empty files array.
 """.format(
@@ -258,22 +261,38 @@ if raw.startswith("```"):
     raw = raw.split("\n", 1)[1] if "\n" in raw else raw
     if raw.rstrip().endswith("```"):
         raw = raw.rstrip()[:-3]
-try:
-    result = json.loads(raw)
-except json.JSONDecodeError:
-    start, end = raw.find("{"), raw.rfind("}")
-    usage = data.get("usageMetadata") or {}
-    print("응답 진단 — finishReason=%s, 길이=%d bytes, usage=%s" % (
-        finish_reason(data) or "?", len(raw.encode("utf-8")), json.dumps(usage, ensure_ascii=False)), flush=True)
+def parse_answer(text):
+    """Gemini 가 돌려준 JSON 을 읽습니다.
+
+    긴 index.html 을 그대로 옮겨 적다 보면 모델이 JSON 에서 빠져나가지 않은
+    역슬래시(`\\d`, `\\s` 등)나 줄바꿈을 그대로 넣는 경우가 있습니다. 그때는
+    finishReason 이 STOP 이고 내용은 멀쩡한데 파싱만 실패하므로, 고칠 수 있는
+    오류는 고쳐서 읽습니다.
+    """
+    candidates = [text]
+    start, end = text.find("{"), text.rfind("}")
     if start >= 0 and end > start:
-        try:
-            result = json.loads(raw[start:end + 1])
-        except json.JSONDecodeError:
-            print("Gemini 응답을 JSON으로 읽지 못했습니다:\n" + raw[:1500], file=sys.stderr)
-            sys.exit(1)
-    else:
-        print("Gemini 응답을 JSON으로 읽지 못했습니다:\n" + raw[:1500], file=sys.stderr)
-        sys.exit(1)
+        candidates.append(text[start:end + 1])
+    for candidate in list(candidates):
+        # 올바르지 않은 \x 이스케이프를 \\x 로 되돌리고, 문자열 안의 실제 제어문자(줄바꿈·탭)를 허용
+        candidates.append(re.sub(r'\\(?![\\"/bfnrtu])', r'\\\\', candidate))
+    for candidate in candidates:
+        for strict in (True, False):
+            try:
+                return json.loads(candidate, strict=strict)
+            except json.JSONDecodeError as err:
+                last_err = err
+    raise last_err
+
+
+try:
+    result = parse_answer(raw)
+except json.JSONDecodeError as err:
+    usage = data.get("usageMetadata") or {}
+    print("응답 진단 — finishReason=%s, 길이=%d bytes, usage=%s, 마지막 오류=%s" % (
+        finish_reason(data) or "?", len(raw.encode("utf-8")), json.dumps(usage, ensure_ascii=False), err), flush=True)
+    print("Gemini 응답을 JSON으로 읽지 못했습니다:\n" + raw[:1500] + "\n...\n" + raw[-1200:], file=sys.stderr)
+    sys.exit(1)
 
 
 def allowed(path):
