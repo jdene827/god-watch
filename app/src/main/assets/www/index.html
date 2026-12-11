@@ -70,19 +70,40 @@
     border-radius: 8px; padding: 3px 8px; width: fit-content; backdrop-filter: blur(6px);
   }
 
-  /* ---------- 하단 연대기 ---------- */
+  /* ---------- 하단 연대기 (접이식) ---------- */
   #feed {
-    position: absolute; left: 0; right: 0; bottom: 0; height: 132px;
-    padding: 26px 12px calc(env(safe-area-inset-bottom, 0px) + 8px);
-    display: flex; flex-direction: column; justify-content: flex-end; gap: 3px;
-    overflow: hidden; pointer-events: none;
-    background: linear-gradient(to top, rgba(5, 9, 17, 0.94) 40%, rgba(5, 9, 17, 0.55) 75%, rgba(5, 9, 17, 0));
+    position: absolute; left: 12px; right: 12px; bottom: calc(env(safe-area-inset-bottom, 0px) + 10px);
+    background: rgba(9, 15, 26, 0.88); border: 1px solid rgba(130, 170, 235, 0.22);
+    border-radius: 14px; backdrop-filter: blur(12px); pointer-events: none;
+    max-height: 42px; overflow: hidden; transition: max-height .25s ease;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+  }
+  #feed.expanded {
+    max-height: 46vh; overflow-y: auto; pointer-events: auto;
+  }
+  #feedHead {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 9px 12px; pointer-events: auto; cursor: pointer;
+  }
+  #feedSummary {
+    font-size: 11.5px; color: #d0dcfa; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 8px;
+  }
+  #feedToggleArea {
+    display: flex; align-items: center; gap: 6px; flex: 0 0 auto;
+  }
+  #feedBadge {
+    background: #f2c14e; color: #0b1220; font-size: 9.5px; font-weight: 800;
+    padding: 1px 5px; border-radius: 8px;
+  }
+  #feedToggleTxt {
+    font-size: 11px; font-weight: 700; color: #8fd3ff;
+  }
+  #feedList {
+    padding: 0 12px 12px; display: flex; flex-direction: column; gap: 5px;
   }
   .fline {
     display: flex; gap: 7px; font-size: 11.5px; line-height: 1.35; color: #c3d0e4;
-    animation: fadeUp .35s ease both;
   }
-  @keyframes fadeUp { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
   .fyr { color: #6d7f99; font-variant-numeric: tabular-nums; font-weight: 700; flex: 0 0 auto; }
   .ftx { flex: 1 1 auto; }
   .f-era .ftx { color: #f2c14e; font-weight: 700; }
@@ -92,7 +113,7 @@
 
   /* ---------- 액션 버튼 ---------- */
   #actions {
-    position: absolute; right: 12px; bottom: calc(env(safe-area-inset-bottom, 0px) + 138px);
+    position: absolute; right: 12px; bottom: calc(env(safe-area-inset-bottom, 0px) + 62px);
     display: flex; gap: 7px; pointer-events: auto;
   }
   .act {
@@ -106,7 +127,7 @@
   /* ---------- 시트 ---------- */
   #sheet {
     position: absolute; left: 12px; right: 12px;
-    bottom: calc(env(safe-area-inset-bottom, 0px) + 138px);
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 62px);
     max-height: 52vh; overflow: auto; pointer-events: auto;
     background: rgba(9, 15, 26, 0.93); border: 1px solid rgba(130, 170, 235, 0.2);
     border-radius: 16px; padding: 10px 12px 12px; backdrop-filter: blur(14px);
@@ -161,7 +182,7 @@
   .note { font-size: 11.5px; color: #9db0c9; line-height: 1.45; border-top: 1px solid rgba(255,255,255,.07); padding-top: 9px; margin-top: 2px; }
 
   #toast {
-    position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 148px);
+    position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 72px);
     transform: translateX(-50%); max-width: 86vw; text-align: center;
     background: rgba(12, 20, 34, 0.94); border: 1px solid rgba(140, 175, 235, 0.24);
     color: #dce7fa; font-size: 11.5px; line-height: 1.4; padding: 8px 13px; border-radius: 12px;
@@ -206,7 +227,17 @@
     <div id="sheetBody"></div>
   </div>
 
-  <div id="feed"></div>
+  <div id="feed">
+    <div id="feedHead">
+      <div id="feedSummary">서기 1년 · 세계가 시작되었습니다.</div>
+      <div id="feedToggleArea">
+        <span id="feedBadge" class="hidden">+0</span>
+        <span id="feedToggleTxt">▲ 연대기</span>
+      </div>
+    </div>
+    <div id="feedList"></div>
+  </div>
+
   <div id="toast" class="hidden"></div>
 </div>
 
@@ -218,26 +249,17 @@
 (function () {
   'use strict';
 
-  /* =====================================================================
-     0-0. 부팅 안전망
-     ===================================================================== */
-  // 스크립트가 예외로 멈춰도 검은 화면 대신 원인을 보여 줍니다.
-  // (앱 자체가 종료되는 것과 구분하기 위한 최소 장치입니다)
   window.addEventListener('error', function (e) {
-    // 리소스(script/img) 로드 실패는 각자 처리하므로 여기서는 스크립트 예외만 다룹니다.
     if (!e || !e.message) return;
     var msg = e.message || (e.error && e.error.message) || '알 수 없는 오류';
     console.error('godwatch:fatal ' + msg);
-    try { fatal(msg); } catch (err) { /* fatal 이 준비되기 전이면 무시 */ }
+    try { fatal(msg); } catch (err) {}
   });
 
-  /* =====================================================================
-     0. 기본 상수
-     ===================================================================== */
   var CFG = {
-    grid: 56,            // 지형 격자 (칸)
-    cell: 1.6,           // 한 칸의 크기
-    yearsPerSec: 2.2,    // 1배속에서 1초에 흐르는 해
+    grid: 56,
+    cell: 1.6,
+    yearsPerSec: 2.2,
     maxVillagers: 420,
     saveKey: 'godwatch.save.v3',
     blessYears: 30
@@ -286,10 +308,12 @@
   var world = { seed: 0, N: 0, hs: null, trees: [] };
   var state = null;
   var seq = { v: 0, b: 0 };
+  var feedExpanded = false;
+  var feedUnread = 0;
+  var birthAccum = {};
+  var lastLogMs = 0;
+  var LOG_RANK = { '시대': 0, '전쟁': 1, '신': 2, '일반': 3, '자연': 4 };
 
-  /* =====================================================================
-     1. 작은 유틸
-     ===================================================================== */
   function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
   function rnd() { return Math.random(); }
   function pick(a) { return a[Math.floor(Math.random() * a.length)]; }
@@ -333,10 +357,6 @@
     return sum / norm;
   }
 
-  /* =====================================================================
-     2. 한국어 조사 — 이름 뒤에 붙는 조사를 받침에 맞춰 고릅니다.
-        ("중세시대이 열렸습니다" 같은 깨짐을 막는 부분)
-     ===================================================================== */
   var L = function (w) { return w ? w.charAt(w.length - 1) : ''; };
   function hangulBatchim(ch) {
     var code = ch.charCodeAt(0);
@@ -361,12 +381,11 @@
     }
     return 0;
   }
-  /** form 예: '이/가' → 받침 있으면 '이', 없으면 '가' */
   function J(word, form) {
     var b = lastBatchim(word);
     if (form === '으로/로') {
       if (b === 0) return '로';
-      if (b === 8) return '로';   // ㄹ 받침은 '로'
+      if (b === 8) return '로';
       return '으로';
     }
     var parts = form.split('/');
@@ -374,9 +393,6 @@
     return b > 0 ? parts[0] : parts[1];
   }
 
-  /* =====================================================================
-     3. 지형 생성
-     ===================================================================== */
   function genWorld(seed) {
     var N = CFG.grid + 1;
     var hs = new Float32Array(N * N);
@@ -420,16 +436,13 @@
     return '설산';
   }
 
-  /* =====================================================================
-     4. Three.js 기본
-     ===================================================================== */
   var renderer, scene, camera, dirLight, hemiLight, worldGroup, actorGroup;
   var bodyMesh, headMesh, MAXV = CFG.maxVillagers;
   var dummy, raycaster, pointerNDC = { x: 0, y: 0 };
-  var rainPoints, snowPoints, cloudGroup;
+  var rainPoints, snowPoints, cloudGroup, foamMesh;
   var cam = { yaw: 0.55, pitch: 0.72, dist: 46 };
   var clock = { last: 0 };
-  var SKY = { '맑음': 0x8fc4e6, '비': 0x62778c, '눈': 0xc6d4e2, '번개': 0x2b3242 };
+  var SKY = { '맑음': 0x9ed8f5, '비': 0x62778c, '눈': 0xc6d4e2, '번개': 0x2b3242 };
   var GEO = {}, MAT = {};
 
   function mat(color, opacity) {
@@ -458,38 +471,42 @@
     if (!GEO[key]) GEO[key] = make();
     return GEO[key];
   }
-  function boxG(w, h, d) {
-    return geo('b' + w + '_' + h + '_' + d, function () { return new THREE.BoxGeometry(w, h, d); });
-  }
-  function coneG(r, h, seg) {
-    return geo('c' + r + '_' + h + '_' + seg, function () { return new THREE.ConeGeometry(r, h, seg); });
-  }
-  function cylG(rt, rb, h, seg) {
-    return geo('y' + rt + '_' + rb + '_' + h + '_' + seg, function () {
-      return new THREE.CylinderGeometry(rt, rb, h, seg);
-    });
-  }
-  function sphG(r, a, b) {
-    return geo('s' + r + '_' + a + '_' + b, function () { return new THREE.SphereGeometry(r, a, b); });
-  }
+  function boxG(w, h, d) { return geo('b' + w + '_' + h + '_' + d, function () { return new THREE.BoxGeometry(w, h, d); }); }
+  function coneG(r, h, seg) { return geo('c' + r + '_' + h + '_' + seg, function () { return new THREE.ConeGeometry(r, h, seg); }); }
+  function cylG(rt, rb, h, seg) { return geo('y' + rt + '_' + rb + '_' + h + '_' + seg, function () { return new THREE.CylinderGeometry(rt, rb, h, seg); }); }
+  function sphG(r, a, b) { return geo('s' + r + '_' + a + '_' + b, function () { return new THREE.SphereGeometry(r, a, b); }); }
 
   function initThree() {
     renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.setClearColor(0x0b1220, 1);
+    renderer.setClearColor(0x9ed8f5, 1);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     $('gl').appendChild(renderer.domElement);
 
     scene = new THREE.Scene();
     scene.background = new THREE.Color(SKY['맑음']);
-    scene.fog = new THREE.Fog(SKY['맑음'], 96, 190);
+    scene.fog = new THREE.Fog(SKY['맑음'], 110, 230);
 
     camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.4, 420);
 
-    hemiLight = new THREE.HemisphereLight(0xd8ecff, 0x2a3a22, 0.95);
+    hemiLight = new THREE.HemisphereLight(0xd9f0ff, 0x8fbf6a, 0.9);
     scene.add(hemiLight);
-    dirLight = new THREE.DirectionalLight(0xfff1d0, 1.25);
-    dirLight.position.set(28, 46, 18);
+
+    dirLight = new THREE.DirectionalLight(0xfff3d8, 1.6);
+    dirLight.position.set(34, 52, 22);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.width = 1024;
+    dirLight.shadow.mapSize.height = 1024;
+    dirLight.shadow.camera.near = 1;
+    dirLight.shadow.camera.far = 140;
+    var dCam = 42;
+    dirLight.shadow.camera.left = -dCam;
+    dirLight.shadow.camera.right = dCam;
+    dirLight.shadow.camera.top = dCam;
+    dirLight.shadow.camera.bottom = -dCam;
+    dirLight.shadow.normalBias = 0.02;
     scene.add(dirLight);
 
     worldGroup = new THREE.Group();
@@ -500,15 +517,18 @@
     dummy = new THREE.Object3D();
     raycaster = new THREE.Raycaster();
 
-    // 주민 인스턴스 (몸 + 머리)
-    var bodyGeo = geo('vbody', function () { return new THREE.CylinderGeometry(0.13, 0.2, 0.46, 6); });
-    var headGeo = geo('vhead', function () { return new THREE.SphereGeometry(0.125, 6, 5); });
+    // 2등신 주민 (몸통 짧고 머리 큼)
+    var bodyGeo = geo('vbody', function () { return new THREE.CylinderGeometry(0.12, 0.17, 0.34, 6); });
+    var headGeo = geo('vhead', function () { return new THREE.SphereGeometry(0.17, 7, 6); });
     bodyMesh = new THREE.InstancedMesh(bodyGeo, new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }), MAXV);
     headMesh = new THREE.InstancedMesh(headGeo, new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }), MAXV);
     bodyMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     headMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     bodyMesh.frustumCulled = false;
     headMesh.frustumCulled = false;
+    bodyMesh.castShadow = true;
+    headMesh.castShadow = true;
+
     for (var i = 0; i < MAXV; i++) {
       dummy.position.set(0, -50, 0);
       dummy.scale.set(0, 0, 0);
@@ -542,15 +562,15 @@
     camera.lookAt(0, 1.5, 0);
   }
 
-  /* ---------- 지형 메쉬 ---------- */
   function terrainColor(h, i, j) {
     var n = hash2(i, j, 7);
-    if (h < 0.02) return n > 0.5 ? 0x1a3d57 : 0x16475f;
-    if (h < 0.18) return n > 0.5 ? 0xcabf95 : 0xc0b489;
-    if (h < 0.85) return n > 0.76 ? 0x4f7f3f : (n > 0.42 ? 0x6aa04a : 0x5f9542);
-    if (h < 1.7) return n > 0.5 ? 0x557a3b : 0x486a33;
-    if (h < 2.9) return n > 0.5 ? 0x7b7466 : 0x6a6358;
-    return n > 0.4 ? 0xe8eef4 : 0xd7dfe8;
+    if (h < 0.02) return n > 0.5 ? 0x1da0a8 : 0x1bb3aa;
+    if (h < 0.12) return 0xf2e2b6; // 모래사장
+    if (h < 0.18) return 0xecd9a8;
+    if (h < 0.85) return n > 0.76 ? 0x7cc45c : (n > 0.42 ? 0x8ed06a : 0x72bc52);
+    if (h < 1.7) return n > 0.5 ? 0x5f9f4a : 0x528c3f;
+    if (h < 2.9) return n > 0.5 ? 0x9c9788 : 0x857f72;
+    return n > 0.4 ? 0xf6fafd : 0xe0e8f0;
   }
   function buildTerrainMesh() {
     var N = world.N, c = CFG.cell, half = (N - 1) * c / 2;
@@ -573,6 +593,7 @@
     g.computeVertexNormals();
     var m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
     m.name = 'terrain';
+    m.receiveShadow = true;
     return m;
   }
   function pushTri(pos, col, ax, ay, az, bx, by, bz, cx, cy, cz, color) {
@@ -587,16 +608,48 @@
     var half = (world.N - 1) * CFG.cell / 2;
     var water = new THREE.Mesh(
       new THREE.PlaneGeometry(half * 3.4, half * 3.4),
-      new THREE.MeshLambertMaterial({ color: 0x1c4f78, transparent: true, opacity: 0.9 })
+      new THREE.MeshLambertMaterial({ color: 0x1fa9a0, transparent: true, opacity: 0.86 })
     );
     water.rotation.x = -Math.PI / 2;
     water.position.y = 0.02;
     worldGroup.add(water);
 
+    buildFoamMesh();
     buildNature();
   }
 
-  /* ---------- 나무·바위 ---------- */
+  function buildFoamMesh() {
+    var N = world.N, c = CFG.cell, half = (N - 1) * c / 2;
+    var fpos = [];
+    for (var j = 1; j < N - 1; j++) {
+      for (var i = 1; i < N - 1; i++) {
+        var h = world.hs[j * N + i];
+        if (h > -0.10 && h < 0.06) {
+          var x = i * c - half;
+          var z = j * c - half;
+          var qSize = c;
+          fpos.push(
+            x - qSize*0.5, 0.035, z - qSize*0.5,
+            x + qSize*0.5, 0.035, z - qSize*0.5,
+            x + qSize*0.5, 0.035, z + qSize*0.5,
+            x - qSize*0.5, 0.035, z - qSize*0.5,
+            x + qSize*0.5, 0.035, z + qSize*0.5,
+            x - qSize*0.5, 0.035, z + qSize*0.5
+          );
+        }
+      }
+    }
+    if (fpos.length > 0) {
+      var fg = new THREE.BufferGeometry();
+      fg.setAttribute('position', new THREE.Float32BufferAttribute(fpos, 3));
+      var fm = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, side: THREE.DoubleSide });
+      foamMesh = new THREE.Mesh(fg, fm);
+      worldGroup.add(foamMesh);
+    } else {
+      foamMesh = null;
+    }
+  }
+
   function buildNature() {
     var N = world.N, c = CFG.cell, half = (N - 1) * c / 2;
     var trees = [], rocks = [];
@@ -613,25 +666,73 @@
     }
     world.trees = trees;
     var tCount = Math.min(trees.length, 460);
-    var trunk = new THREE.InstancedMesh(cylG(0.07, 0.11, 0.5, 5), mat(0x6b4b2f), tCount);
-    var leaf = new THREE.InstancedMesh(coneG(0.46, 1.35, 6), mat(0xffffff), tCount);
-    trunk.instanceMatrix.setUsage(THREE.StaticDrawUsage);
-    for (var t = 0; t < tCount; t++) {
+    
+    // 3가지 나무 종류 (소나무 45%, 둥근나무 35%, 벚꽃나무 20%)
+    var pineCount = Math.floor(tCount * 0.45);
+    var roundCount = Math.floor(tCount * 0.35);
+    var cherryCount = tCount - pineCount - roundCount;
+
+    // 소나무
+    var pTrunk = new THREE.InstancedMesh(cylG(0.06, 0.09, 0.45, 5), mat(0x6b4b2f), pineCount);
+    var pLeaf = new THREE.InstancedMesh(coneG(0.42, 1.25, 6), mat(0xffffff), pineCount);
+    pTrunk.instanceMatrix.setUsage(THREE.StaticDrawUsage);
+    for (var t = 0; t < pineCount; t++) {
       var tr = trees[t];
-      var s = 0.75 + hash2(t, 3, 11) * 0.75;
-      dummy.position.set(tr[0], tr[2] + 0.24 * s, tr[1]);
-      dummy.rotation.set(0, hash2(t, 9, 13) * 6.28, 0);
+      var s = 0.75 + hash2(t, 3, 11) * 0.65;
+      dummy.position.set(tr[0], tr[2] + 0.22 * s, tr[1]);
       dummy.scale.set(s, s, s);
       dummy.updateMatrix();
-      trunk.setMatrixAt(t, dummy.matrix);
-      dummy.position.y = tr[2] + 0.5 * s + 0.62 * s;
+      pTrunk.setMatrixAt(t, dummy.matrix);
+      dummy.position.y = tr[2] + 0.45 * s + 0.55 * s;
       dummy.updateMatrix();
-      leaf.setMatrixAt(t, dummy.matrix);
-      leaf.setColorAt(t, new THREE.Color().setHSL(0.28 + hash2(t, 7, 17) * 0.06, 0.42, 0.24 + hash2(t, 2, 19) * 0.1));
+      pLeaf.setMatrixAt(t, dummy.matrix);
+      pLeaf.setColorAt(t, new THREE.Color().setHSL(0.32 + hash2(t, 7, 17) * 0.05, 0.45, 0.31));
     }
-    if (leaf.instanceColor) leaf.instanceColor.needsUpdate = true;
-    worldGroup.add(trunk);
-    worldGroup.add(leaf);
+    if (pLeaf.instanceColor) pLeaf.instanceColor.needsUpdate = true;
+    worldGroup.add(pTrunk);
+    worldGroup.add(pLeaf);
+
+    // 둥근 연초록 나무
+    var rTrunk = new THREE.InstancedMesh(cylG(0.06, 0.09, 0.42, 5), mat(0x6b4b2f), roundCount);
+    var rLeaf = new THREE.InstancedMesh(sphG(0.45, 6, 5), mat(0xffffff), roundCount);
+    rTrunk.instanceMatrix.setUsage(THREE.StaticDrawUsage);
+    for (var r = 0; r < roundCount; r++) {
+      var tr = trees[pineCount + r];
+      var s = 0.7 + hash2(r, 4, 13) * 0.6;
+      dummy.position.set(tr[0], tr[2] + 0.2 * s, tr[1]);
+      dummy.scale.set(s, s, s);
+      dummy.updateMatrix();
+      rTrunk.setMatrixAt(r, dummy.matrix);
+      dummy.position.y = tr[2] + 0.4 * s + 0.45 * s;
+      dummy.scale.set(s * 1.1, s * 1.2, s * 1.1);
+      dummy.updateMatrix();
+      rLeaf.setMatrixAt(r, dummy.matrix);
+      rLeaf.setColorAt(r, new THREE.Color().setHSL(0.27 + hash2(r, 8, 19) * 0.04, 0.55, 0.48));
+    }
+    if (rLeaf.instanceColor) rLeaf.instanceColor.needsUpdate = true;
+    worldGroup.add(rTrunk);
+    worldGroup.add(rLeaf);
+
+    // 벚꽃 나무
+    var cTrunk = new THREE.InstancedMesh(cylG(0.06, 0.09, 0.4, 5), mat(0x6b4b2f), cherryCount);
+    var cLeaf = new THREE.InstancedMesh(sphG(0.38, 6, 5), mat(0xffffff), cherryCount);
+    cTrunk.instanceMatrix.setUsage(THREE.StaticDrawUsage);
+    for (var ch = 0; ch < cherryCount; ch++) {
+      var tr = trees[pineCount + roundCount + ch];
+      var s = 0.65 + hash2(ch, 5, 23) * 0.5;
+      dummy.position.set(tr[0], tr[2] + 0.18 * s, tr[1]);
+      dummy.scale.set(s, s, s);
+      dummy.updateMatrix();
+      cTrunk.setMatrixAt(ch, dummy.matrix);
+      dummy.position.y = tr[2] + 0.38 * s + 0.4 * s;
+      dummy.scale.set(s * 1.2, s * 1.0, s * 1.2);
+      dummy.updateMatrix();
+      cLeaf.setMatrixAt(ch, dummy.matrix);
+      cLeaf.setColorAt(ch, new THREE.Color(hash2(ch, 6, 31) > 0.5 ? 0xffb7d5 : 0xffc9de));
+    }
+    if (cLeaf.instanceColor) cLeaf.instanceColor.needsUpdate = true;
+    worldGroup.add(cTrunk);
+    worldGroup.add(cLeaf);
 
     var rCount = Math.min(rocks.length, 120);
     if (rCount > 0) {
@@ -649,7 +750,6 @@
     }
   }
 
-  /* ---------- 날씨 파티클 ---------- */
   function buildWeatherParticles() {
     var rp = [], sp = [];
     for (var i = 0; i < 900; i++) {
@@ -671,14 +771,14 @@
   }
   function buildClouds() {
     cloudGroup = new THREE.Group();
-    var cm = mat(0xffffff, 0.72);
+    var cm = mat(0xffffff, 0.78);
     for (var i = 0; i < 9; i++) {
       var p = new THREE.Group();
       var puffs = 3 + Math.floor(Math.random() * 3);
       for (var k = 0; k < puffs; k++) {
-        var m = new THREE.Mesh(sphG(1, 5, 4), cm);
-        m.position.set((k - puffs / 2) * 1.5, Math.random() * 0.5, Math.random() * 1.2);
-        m.scale.set(1.3 + Math.random(), 0.8 + Math.random() * 0.4, 1.2 + Math.random());
+        var m = new THREE.Mesh(sphG(1.1, 5, 4), cm);
+        m.position.set((k - puffs / 2) * 1.4, Math.random() * 0.4, Math.random() * 1.0);
+        m.scale.set(1.4 + Math.random() * 0.4, 0.8 + Math.random() * 0.3, 1.3 + Math.random() * 0.4);
         p.add(m);
       }
       p.position.set((Math.random() - 0.5) * 120, 26 + Math.random() * 10, (Math.random() - 0.5) * 120);
@@ -688,9 +788,6 @@
     scene.add(cloudGroup);
   }
 
-  /* =====================================================================
-     5. 세계 만들기
-     ===================================================================== */
   function newState() {
     return {
       year: 1, speed: 1, weather: '맑음',
@@ -746,7 +843,7 @@
         id: 'T' + k, name: uniqueTribeName(used), species: sp.name, note: sp.note,
         color: colors[k], traits: traits, power: pick(POWERS),
         food: 26, tech: 0, era: 0, pop: 0,
-        atWar: null, warUntil: 0,
+        atWar: null, warUntil: 0, lastHungerYear: 0, lastWarLogYear: 0,
         x: pts[k].x, z: pts[k].z, radius: 5.5,
         leaderName: null, alive: true
       };
@@ -806,7 +903,6 @@
     if (headMesh.instanceColor) headMesh.instanceColor.needsUpdate = true;
   }
 
-  /* ---------- 건물 ---------- */
   function makeBuilding(type, era, tribe, b) {
     var g = new THREE.Group();
     var c = tribe.color;
@@ -846,8 +942,9 @@
       }
     } else if (type === 'house') {
       if (era <= 1) {
-        g.add(place(new THREE.Mesh(cylG(0.42, 0.5, 0.44, 6), mat(wood)), 0, 0.22, 0));
-        g.add(place(new THREE.Mesh(coneG(0.56, 0.4, 6), mat(roof)), 0, 0.62, 0));
+        // 둥근 지붕 오두막
+        g.add(place(new THREE.Mesh(cylG(0.42, 0.5, 0.44, 7), mat(wood)), 0, 0.22, 0));
+        g.add(place(new THREE.Mesh(coneG(0.56, 0.42, 7), mat(0xd9b06a)), 0, 0.63, 0));
       } else if (era === 2) {
         g.add(place(new THREE.Mesh(boxG(0.62, 0.5, 0.6), mat(0xc9b79a)), 0, 0.25, 0));
         g.add(place(new THREE.Mesh(coneG(0.5, 0.36, 4), mat(roof)), 0, 0.66, 0));
@@ -859,9 +956,11 @@
         g.add(place(new THREE.Mesh(sphG(0.3, 8, 6), mat(0xbfe0ff, 0.9)), 0, 0.68, 0));
       }
     } else if (type === 'farm') {
-      g.add(place(new THREE.Mesh(boxG(1.15, 0.08, 1.15), mat(0x6b5233)), 0, 0.04, 0));
-      for (var r = 0; r < 3; r++) {
-        g.add(place(new THREE.Mesh(boxG(1.0, 0.14, 0.16), mat(r === 1 ? 0x9ec96b : 0x8dbb5c)), 0, 0.12, (r - 1) * 0.32));
+      // 작은 밭 (밀밭 + 초록 밭 줄무늬)
+      g.add(place(new THREE.Mesh(boxG(1.2, 0.08, 1.2), mat(0x6b5233)), 0, 0.04, 0));
+      for (var r = 0; r < 4; r++) {
+        var col = r % 2 === 0 ? 0xe8c85a : 0x7dc45c;
+        g.add(place(new THREE.Mesh(boxG(1.1, 0.12, 0.22), mat(col)), 0, 0.11, (r - 1.5) * 0.28));
       }
     } else if (type === 'workshop') {
       g.add(place(new THREE.Mesh(boxG(0.7, 0.46, 0.62), mat(era >= 3 ? 0x8d8b86 : 0x9a7b52)), 0, 0.23, 0));
@@ -928,7 +1027,11 @@
 
   function ensureBuildings(tribe) {
     if (!tribe.alive) return;
-    if (countBuildings(tribe, 'center') === 0) addBuilding(tribe, 'center');
+    if (countBuildings(tribe, 'center') === 0) {
+      var cb = addBuilding(tribe, 'center');
+      // 중심 건물 옆에 모닥불 및 마을 디테일 추가 (종족당 1개)
+      if (cb) addVillageDetails(tribe, cb);
+    }
     var wantHouses = clamp(Math.ceil(tribe.pop / 4), 1, 8);
     var wantFarms = clamp(Math.floor(tribe.pop / 7) + 1, 1, 3);
     var wantWorks = tribe.era >= 1 ? clamp(Math.floor(tribe.pop / 12) + 1, 1, 2) : 0;
@@ -945,6 +1048,19 @@
       if (!addBuilding(tribe, 'workshop')) break;
     }
     if (tribe.era >= 2 && countBuildings(tribe, 'monument') === 0) addBuilding(tribe, 'monument');
+  }
+
+  function addVillageDetails(tribe, centerB) {
+    // 모닥불 (돌+불꽃+포인트라이트)
+    var fGrp = new THREE.Group();
+    fGrp.add(place(new THREE.Mesh(cylG(0.25, 0.3, 0.1, 5), mat(0x555555)), 0, 0.05, 0));
+    fGrp.add(place(new THREE.Mesh(coneG(0.18, 0.45, 5), basic(0xff7722)), 0, 0.3, 0));
+    var pl = new THREE.PointLight(0xff9a4a, 1.1, 8);
+    pl.position.set(0, 0.4, 0);
+    fGrp.add(pl);
+    fGrp.position.set(centerB.x + 1.2, heightAt(centerB.x + 1.2, centerB.z), centerB.z);
+    fGrp.userData = { kind: 'decor', tribe: tribe.id };
+    actorGroup.add(fGrp);
   }
 
   function rebuildTribeBuildings(tribe) {
@@ -965,15 +1081,20 @@
     actorGroup.remove(g);
   }
 
-  /* =====================================================================
-     6. 연대기 (한국어 조사 처리)
-     ===================================================================== */
   function log(text, kind) {
     if (!text) return;
+    var nowMs = performance.now();
+    var minGap = 700 / (state.speed || 1);
+    var rank = LOG_RANK[kind] == null ? 3 : LOG_RANK[kind];
+    if (nowMs - lastLogMs < minGap && rank > 1) return;
+    lastLogMs = nowMs;
+
     state.chronicle.push({ y: state.year, t: text, k: kind || '일반' });
     if (state.chronicle.length > 80) state.chronicle.shift();
+    feedUnread++;
     renderFeed();
   }
+
   function feedClass(kind) {
     if (kind === '시대') return 'f-era';
     if (kind === '전쟁') return 'f-war';
@@ -981,9 +1102,10 @@
     if (kind === '자연') return 'f-nat';
     return '';
   }
+
   function renderFeed() {
-    var host = $('feed');
-    var items = state.chronicle.slice(-7);
+    var host = $('feedList');
+    var items = state.chronicle.slice(-50);
     var html = '';
     for (var i = 0; i < items.length; i++) {
       var it = items[i];
@@ -991,14 +1113,30 @@
         '<span class="ftx">' + escapeHtml(it.t) + '</span></div>';
     }
     host.innerHTML = html;
+
+    var last = state.chronicle[state.chronicle.length - 1];
+    if (last) {
+      $('feedSummary').textContent = '서기 ' + last.y + '년 · ' + last.t;
+    }
+
+    var badge = $('feedBadge');
+    if (feedUnread > 0 && !feedExpanded) {
+      badge.textContent = '+' + feedUnread;
+      badge.classList.remove('hidden');
+    } else {
+      badge.classList.add('hidden');
+    }
+
+    if (feedExpanded) {
+      var feedEl = $('feed');
+      feedEl.scrollTop = feedEl.scrollHeight;
+    }
   }
+
   function escapeHtml(s) {
     return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   }
 
-  /* =====================================================================
-     7. 시뮬레이션
-     ===================================================================== */
   function eraOf(tribe) { return ERAS[clamp(tribe.era, 0, ERAS.length - 1)]; }
   function dominantEra() {
     var e = 0;
@@ -1028,7 +1166,6 @@
       var t = state.tribes[i];
       if (!t.alive) continue;
 
-      // 식량 (주민 채집 + 농장 수확)
       var farms = countBuildings(t, 'farm');
       var eraFactor = 1 + t.era * 0.55;
       var weatherFactor = state.weather === '비' ? 1.22 : (state.weather === '눈' ? 0.62 : 1);
@@ -1041,11 +1178,13 @@
         if (t.pop > 0 && Math.random() < 0.42) {
           var victim = randomVillager(t);
           if (victim) killVillager(victim, '굶주림');
-          if (Math.random() < 0.45) log(t.name + '의 곳간이 비었습니다. 주민이 굶주리고 있습니다.', '자연');
+          if (state.year - (t.lastHungerYear || 0) >= 12) {
+            t.lastHungerYear = state.year;
+            log(t.name + '의 곳간이 비었습니다. 주민이 굶주리고 있습니다.', '자연');
+          }
         }
       }
 
-      // 기술
       var techGain = t.pop * 0.17 * (t.traits['지혜'] / 3) * (1 + t.era * 0.16);
       if (blessActive('지혜')) techGain *= 3;
       if (blessActive('영감')) techGain *= 1.4;
@@ -1056,16 +1195,25 @@
         onEraUp(t);
       }
 
-      // 인구
       var houses = countBuildings(t, 'house');
       var capacity = 4 + houses * 4;
       if (t.pop < capacity && t.food > 8 && Math.random() < (blessActive('치유') ? 0.5 : 0.34)) {
         var child = spawnVillager(t, { age: 0 });
-        if (child && Math.random() < 0.5) {
-          log(t.name + '에 새 생명이 태어났습니다. 이름은 ' + child.name + '.', '일반');
+        if (child) {
+          if (child.power) {
+            log(t.name + '에서 초능력을 지닌 아이 ' + child.name + J(child.name, '이/가') + ' 태어났습니다.', '일반');
+          } else {
+            if (!birthAccum[t.id]) birthAccum[t.id] = [];
+            birthAccum[t.id].push(child.name);
+            if (birthAccum[t.id].length >= 4 || state.year % 5 === 0) {
+              var kids = birthAccum[t.id];
+              birthAccum[t.id] = [];
+              log(t.name + '에 아이 ' + kids.length + '명이 태어났습니다. (' + kids.join(', ') + ')', '일반');
+            }
+          }
         }
       }
-      // 인구가 늘면 집·농장을 함께 늘립니다.
+
       if (state.year % 3 === 0 || t.era !== lastEra[t.id]) {
         lastEra[t.id] = t.era;
         ensureBuildings(t);
@@ -1076,7 +1224,6 @@
       }
     }
 
-    // 주민 나이
     for (var v = 0; v < state.villagers.length; v++) {
       var p = state.villagers[v];
       if (!p.alive) continue;
@@ -1094,7 +1241,6 @@
       }
     }
 
-    // 전쟁 종결
     for (var w = 0; w < state.tribes.length; w++) {
       var wt = state.tribes[w];
       if (wt.atWar && state.year >= wt.warUntil) {
@@ -1105,7 +1251,6 @@
       }
     }
 
-    // 은총 만료
     var keys = Object.keys(state.blessings);
     for (var b = 0; b < keys.length; b++) {
       if (state.year >= state.blessings[keys[b]]) {
@@ -1114,15 +1259,12 @@
       }
     }
 
-    // 무작위 사건
     if (state.year >= state.nextEventYear) {
       triggerEvent();
       state.nextEventYear = state.year + randInt(9, 26);
     }
 
-    // 자동 저장
     if (state.year % 5 === 0) save(true);
-
     updateHud();
   }
 
@@ -1163,27 +1305,27 @@
     var v = randomVillager(t);
     var roll = Math.random();
 
-    // 전쟁 중이면 전투 소식 위주
     if (t.atWar && Math.random() < 0.45) {
       var enemy = tribeById(t.atWar);
       if (enemy) {
         var lost = randomVillager(t);
         if (lost && Math.random() < 0.5) killVillager(lost, 'war');
-        log(t.name + J(t.name, '과/와') + ' ' + enemy.name + J(enemy.name, '이/가') + ' 국경에서 부딪혔습니다.' +
-          (lost && !lost.alive ? ' ' + lost.name + J(lost.name, '이/가') + ' 쓰러졌습니다.' : ''), '전쟁');
+        if (state.year - (t.lastWarLogYear || 0) >= 3) {
+          t.lastWarLogYear = state.year;
+          log(t.name + J(t.name, '과/와') + ' ' + enemy.name + J(enemy.name, '이/가') + ' 국경에서 부딪혔습니다.' +
+            (lost && !lost.alive ? ' ' + lost.name + J(lost.name, '이/가') + ' 쓰러졌습니다.' : ''), '전쟁');
+        }
         return;
       }
     }
 
     if (roll < 0.2 && v) {
-      // 발명
       var item = pick(INVENTIONS[clamp(t.era, 0, 4)]);
       t.tech += 10 + t.era * 4;
       log(t.name + '의 ' + v.name + J(v.name, '이/가') + ' ' + item + J(item, '을/를') + ' 만들었습니다.', '일반');
       return;
     }
     if (roll < 0.32 && alive.length > 1) {
-      // 전쟁 시작
       var targets = alive.filter(function (x) { return x.id !== t.id && !x.atWar; });
       if (targets.length) {
         var foe = pick(targets);
@@ -1195,7 +1337,6 @@
       }
     }
     if (roll < 0.42 && v) {
-      // 가정
       var w = randomVillager(t);
       if (w && w !== v) {
         log(v.name + J(v.name, '과/와') + ' ' + w.name + J(w.name, '이/가') + ' 가정을 꾸렸습니다. 마을에 웃음이 번집니다.', '일반');
@@ -1207,7 +1348,6 @@
       return;
     }
     if (roll < 0.57 && v) {
-      // 지도자 교체
       var old = t.leaderName;
       t.leaderName = v.name;
       if (old) log(t.name + '의 지도자 ' + old + J(old, '이/가') + ' 물러나고 ' + v.name + J(v.name, '이/가') + ' 자리를 이었습니다.', '일반');
@@ -1215,7 +1355,6 @@
       return;
     }
     if (roll < 0.63) {
-      // 권력 다툼
       log(t.name + ' 안에서 권력 다툼이 일었습니다. ' + (v ? v.name + J(v.name, '이/가') + ' 반란을 일으켰지만 ' : '') + '잔불처럼 사그라들었습니다.', '일반');
       return;
     }
@@ -1260,11 +1399,7 @@
     log('땅이 흔들렸습니다. ' + t.name + '의 성벽에 금이 갔습니다.', '자연');
   }
 
-  /* =====================================================================
-     8. 렌더링 갱신
-     ===================================================================== */
   function syncVillagers(time) {
-    var moving = {};
     for (var i = 0; i < state.villagers.length; i++) {
       var v = state.villagers[i];
       if (!v || v.slot == null) continue;
@@ -1278,12 +1413,12 @@
       }
       var h = heightAt(v.x, v.z);
       var bob = v.moving ? Math.sin(time * 8 + v.phase) * 0.025 : 0;
-      dummy.position.set(v.x, h + 0.23 + bob, v.z);
+      dummy.position.set(v.x, h + 0.19 + bob, v.z);
       dummy.rotation.set(0, v.dir, 0);
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
       bodyMesh.setMatrixAt(v.slot, dummy.matrix);
-      dummy.position.y = h + 0.52 + bob;
+      dummy.position.y = h + 0.44 + bob;
       dummy.updateMatrix();
       headMesh.setMatrixAt(v.slot, dummy.matrix);
     }
@@ -1319,7 +1454,6 @@
   function newTarget(v, tribe) {
     v.wait = Math.random() * 0.8;
     var target = null;
-    // 전쟁 중이면 국경 쪽으로 모입니다.
     if (tribe.atWar) {
       var enemy = tribeById(tribe.atWar);
       if (enemy) {
@@ -1356,8 +1490,12 @@
     var skyHex = SKY[w] || SKY['맑음'];
     scene.background.setHex(skyHex);
     scene.fog.color.setHex(skyHex);
-    hemiLight.intensity = w === '맑음' ? 0.95 : (w === '눈' ? 0.88 : 0.7);
-    dirLight.intensity = w === '맑음' ? 1.25 : (w === '번개' ? 0.85 : 0.7);
+    hemiLight.intensity = w === '맑음' ? 0.9 : (w === '눈' ? 0.82 : 0.65);
+    dirLight.intensity = w === '맑음' ? 1.6 : (w === '번개' ? 0.85 : 0.65);
+
+    if (foamMesh) {
+      foamMesh.material.opacity = 0.35 + Math.sin(time * 3) * 0.15;
+    }
 
     if (rainPoints.visible) {
       var rp = rainPoints.geometry.attributes.position;
@@ -1398,9 +1536,6 @@
     }, 60);
   }
 
-  /* =====================================================================
-     9. HUD
-     ===================================================================== */
   function updateHud() {
     $('year').textContent = '서기 ' + state.year + '년';
     $('eraname').textContent = ERAS[dominantEra()].name;
@@ -1440,9 +1575,6 @@
   }
   function hex(c) { return ('000000' + c.toString(16)).slice(-6); }
 
-  /* =====================================================================
-     10. 조작 (카메라 · 선택)
-     ===================================================================== */
   function bindPointer() {
     var el = renderer.domElement;
     var pointers = {};
@@ -1536,9 +1668,6 @@
     if (thit.length) showTile(thit[0].point.x, thit[0].point.z);
   }
 
-  /* =====================================================================
-     11. 정보 팝업
-     ===================================================================== */
   function openModal(html) {
     $('modalCard').innerHTML = html;
     $('modal').classList.remove('hidden');
@@ -1625,9 +1754,6 @@
     return '<div class="row"><span>' + k + '</span><span>' + v + '</span></div>';
   }
 
-  /* =====================================================================
-     12. 날씨 · 은총 시트
-     ===================================================================== */
   var sheetMode = null;
   function openSheet(mode) {
     sheetMode = mode;
@@ -1702,7 +1828,6 @@
     openSheet('bless');
   }
 
-  /* ---------- 토스트 ---------- */
   var toastTimer = null;
   function toast(msg) {
     var el = $('toast');
@@ -1716,9 +1841,6 @@
     }, 1800);
   }
 
-  /* =====================================================================
-     13. 저장 / 불러오기
-     ===================================================================== */
   function save(silent) {
     try {
       var tribes = state.tribes.map(function (t) {
@@ -1819,7 +1941,6 @@
     lastEra = {};
     genWorld(seed);
     rebuildTerrain();
-    // 이전 주민 인스턴스 초기화
     for (var i = 0; i < MAXV; i++) {
       dummy.position.set(0, -60, 0);
       dummy.scale.set(0.001, 0.001, 0.001);
@@ -1848,11 +1969,7 @@
     updateHud();
   }
 
-  /* =====================================================================
-     14. 메인 루프
-     ===================================================================== */
   var yearAcc = 0;
-  var lastSaveYear = 0;
   var lastEra = {};
 
   function frame(now) {
@@ -1874,9 +1991,23 @@
     renderer.render(scene, camera);
   }
 
-  /* =====================================================================
-     15. 이벤트 연결 / 부팅
-     ===================================================================== */
+  function toggleFeedExpanded() {
+    feedExpanded = !feedExpanded;
+    var feedEl = $('feed');
+    var toggleTxt = $('feedToggleTxt');
+    if (feedExpanded) {
+      feedEl.classList.add('expanded');
+      toggleTxt.textContent = '▼ 연대기 접기';
+      feedUnread = 0;
+      renderFeed();
+      feedEl.scrollTop = feedEl.scrollHeight;
+    } else {
+      feedEl.classList.remove('expanded');
+      toggleTxt.textContent = '▲ 연대기';
+      renderFeed();
+    }
+  }
+
   function bindUi() {
     var sps = document.querySelectorAll('.sp');
     for (var i = 0; i < sps.length; i++) {
@@ -1894,6 +2025,10 @@
       if (sheetMode === 'bless') closeSheet(); else openSheet('bless');
     });
     $('sheetClose').addEventListener('click', closeSheet);
+
+    $('feedHead').addEventListener('click', function () {
+      toggleFeedExpanded();
+    });
 
     $('sheetBody').addEventListener('click', function (e) {
       var btn = e.target.closest ? e.target.closest('.opt') : null;
@@ -1916,6 +2051,7 @@
     });
 
     window.godwatchBack = function () {
+      if (feedExpanded) { toggleFeedExpanded(); return true; }
       if (!$('modal').classList.contains('hidden')) { closeModal(); return true; }
       if (!$('sheet').classList.contains('hidden')) { closeSheet(); return true; }
       return false;
@@ -1980,7 +2116,6 @@
     })();
   }
 
-  // 디버깅용 훅 (chrome://inspect 로 열어 상태를 들여다볼 수 있습니다)
   window.__godwatch = {
     state: function () { return state; }, world: world, cfg: CFG, eras: ERAS,
     weather: applyWeather, bless: applyBless
