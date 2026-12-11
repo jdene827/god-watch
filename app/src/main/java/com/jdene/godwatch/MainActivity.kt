@@ -5,7 +5,10 @@ import android.app.Activity
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
+import android.util.Log
+import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
@@ -15,6 +18,8 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import android.widget.TextView
 import androidx.webkit.WebViewAssetLoader
 
 /**
@@ -22,10 +27,16 @@ import androidx.webkit.WebViewAssetLoader
  *
  * 체험의 본체는 `assets/www/index.html` (Three.js 신 관전 3D 샌드박스) 이고,
  * 이 액티비티는 그것을 화면 가득 띄우고 뒤로가기·몰입형 전체화면·저장 호출만 맡습니다.
+ *
+ * 0.1.1 — 실행 즉시 종료되던 문제 대응:
+ *  - 창에 뷰를 붙인(setContentView) 뒤에 전체화면 처리를 합니다(뷰가 붙기 전 insets 접근 금지).
+ *  - 전체화면·WebView 준비·pause/resume/destroy 를 모두 try/catch 로 감싸,
+ *    어느 한 단계가 실패해도 앱이 죽지 않고 화면에 안내 문구를 남깁니다.
  */
 class MainActivity : Activity() {
 
-    private lateinit var webView: WebView
+    private var webView: WebView? = null
+    private var rootContainer: FrameLayout? = null
     private var pageReady = false
 
     /** assets/ 를 https 출처로 제공합니다. file:// 보다 localStorage 저장이 확실합니다. */
@@ -36,89 +47,169 @@ class MainActivity : Activity() {
             .build()
     }
 
-    @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        hideSystemBars()
 
-        webView = WebView(this).apply {
-            setBackgroundColor(Color.parseColor("#070B14"))
-            overScrollMode = View.OVER_SCROLL_NEVER
-            isVerticalScrollBarEnabled = false
-            isHorizontalScrollBarEnabled = false
-
-            settings.apply {
-                javaScriptEnabled = true
-                // 문명 자동 저장(localStorage)을 위해 반드시 필요합니다.
-                domStorageEnabled = true
-                databaseEnabled = true
-                allowFileAccess = false
-                allowContentAccess = false
-                cacheMode = WebSettings.LOAD_DEFAULT
-                mediaPlaybackRequiresUserGesture = false
-                useWideViewPort = true
-                loadWithOverviewMode = false
-                textZoom = 100
-                builtInZoomControls = false
-                displayZoomControls = false
-                setSupportZoom(false)
-            }
-
-            // 웹 쪽 console.log 를 logcat 으로 넘겨 디버깅을 돕습니다.
-            webChromeClient = object : WebChromeClient() {
-                override fun onConsoleMessage(
-                    consoleMessage: android.webkit.ConsoleMessage
-                ): Boolean {
-                    android.util.Log.d(
-                        "GodWatch",
-                        "${consoleMessage.message()} (${consoleMessage.sourceId()}:${consoleMessage.lineNumber()})"
-                    )
-                    return true
-                }
-            }
-
-            webViewClient = object : WebViewClient() {
-                override fun shouldInterceptRequest(
-                    view: WebView,
-                    request: WebResourceRequest
-                ): WebResourceResponse? = assetLoader.shouldInterceptRequest(request.url)
-
-                override fun onPageFinished(view: WebView?, url: String?) {
-                    pageReady = true
-                }
-            }
-
-            loadUrl(PAGE_URL)
+        // 창 설정 실패가 앱 종료로 이어지지 않게 한 겹 감쌉니다.
+        try {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } catch (t: Throwable) {
+            Log.w(TAG, "FLAG_KEEP_SCREEN_ON 설정 실패", t)
         }
+
+        // 1) 먼저 화면(루트 뷰)을 붙입니다. 이후에 전체화면·WebView 를 다룹니다.
+        val container = FrameLayout(this).apply {
+            setBackgroundColor(BG_COLOR)
+        }
+        setContentView(container)
+        rootContainer = container
 
         if (BuildConfig.DEBUG) {
-            @Suppress("DEPRECATION")
-            WebView.setWebContentsDebuggingEnabled(true)
+            // 디버그 빌드에서만 원격 디버깅을 켭니다. 실패해도 무시합니다.
+            try {
+                @Suppress("DEPRECATION")
+                WebView.setWebContentsDebuggingEnabled(true)
+            } catch (t: Throwable) {
+                Log.w(TAG, "WebView 디버깅 활성화 실패", t)
+            }
         }
 
-        setContentView(webView)
+        // 2) WebView 준비 — 어떤 예외가 나도 앱을 죽이지 않고 안내 문구로 대체합니다.
+        try {
+            val created = createWebView()
+            container.addView(
+                created,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+            )
+            webView = created
+            // 3) 뷰가 창에 붙은 다음 프레임에서 전체화면으로 전환합니다.
+            created.post { hideSystemBars() }
+        } catch (t: Throwable) {
+            Log.e(TAG, "WebView 초기화 실패", t)
+            showFallback("화면을 준비하지 못했습니다.\n" + describe(t))
+        }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun createWebView(): WebView {
+        val view = WebView(this)
+        view.setBackgroundColor(BG_COLOR)
+        view.overScrollMode = View.OVER_SCROLL_NEVER
+        view.isVerticalScrollBarEnabled = false
+        view.isHorizontalScrollBarEnabled = false
+
+        view.settings.apply {
+            javaScriptEnabled = true
+            // 문명 자동 저장(localStorage)을 위해 반드시 필요합니다.
+            domStorageEnabled = true
+            databaseEnabled = true
+            allowFileAccess = false
+            allowContentAccess = false
+            cacheMode = WebSettings.LOAD_DEFAULT
+            mediaPlaybackRequiresUserGesture = false
+            useWideViewPort = true
+            loadWithOverviewMode = false
+            textZoom = 100
+            builtInZoomControls = false
+            displayZoomControls = false
+            setSupportZoom(false)
+        }
+
+        // 웹 쪽 console.log 를 logcat 으로 넘겨 디버깅을 돕습니다.
+        view.webChromeClient = object : WebChromeClient() {
+            override fun onConsoleMessage(
+                consoleMessage: android.webkit.ConsoleMessage
+            ): Boolean {
+                Log.d(
+                    TAG,
+                    "${consoleMessage.message()} (${consoleMessage.sourceId()}:${consoleMessage.lineNumber()})"
+                )
+                return true
+            }
+        }
+
+        view.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(
+                view: WebView,
+                request: WebResourceRequest
+            ): WebResourceResponse? = assetLoader.shouldInterceptRequest(request.url)
+
+            override fun onPageFinished(view: WebView?, url: String?) {
+                pageReady = true
+            }
+
+            override fun onReceivedError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                error: android.webkit.WebResourceError?
+            ) {
+                // 메인 문서가 실패하면 화면이 캄캄해지므로 원인을 남깁니다.
+                if (request?.isForMainFrame == true) {
+                    Log.e(TAG, "페이지 로드 실패: ${error?.errorCode} ${error?.description}")
+                }
+            }
+        }
+
+        view.loadUrl(PAGE_URL)
+        return view
+    }
+
+    /** WebView 를 못 띄웠을 때 보여 줄 안내 화면. 누르면 앱을 다시 시작합니다. */
+    private fun showFallback(message: String) {
+        val container = rootContainer ?: return
+        val text = TextView(this).apply {
+            text = message
+            setTextColor(Color.parseColor("#E8EEFC"))
+            textSize = 15f
+            gravity = Gravity.CENTER
+            setPadding(48, 48, 48, 48)
+            setBackgroundColor(BG_COLOR)
+            isClickable = true
+            setOnClickListener { recreate() }
+        }
+        container.removeAllViews()
+        container.addView(
+            text,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+    }
+
+    private fun describe(t: Throwable): String {
+        val name = t.javaClass.simpleName
+        val msg = t.message?.take(160).orEmpty()
+        return if (msg.isEmpty()) "($name)" else "($name: $msg)"
     }
 
     /** 상태 표시줄·내비게이션 바를 숨겨 게임 화면을 가득 채웁니다. */
     private fun hideSystemBars() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            window.setDecorFitsSystemWindows(false)
-            window.insetsController?.let { controller ->
-                controller.hide(WindowInsets.Type.systemBars())
-                controller.systemBarsBehavior =
-                    WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                window.setDecorFitsSystemWindows(false)
+                window.insetsController?.let { controller ->
+                    controller.hide(WindowInsets.Type.systemBars())
+                    controller.systemBarsBehavior =
+                        WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                }
+            } else {
+                @Suppress("DEPRECATION")
+                window.decorView.systemUiVisibility = (
+                    View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                        or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                        or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                        or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                        or View.SYSTEM_UI_FLAG_FULLSCREEN
+                        or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                    )
             }
-        } else {
-            @Suppress("DEPRECATION")
-            window.decorView.systemUiVisibility = (
-                View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                    or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-                    or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                    or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                    or View.SYSTEM_UI_FLAG_FULLSCREEN
-                    or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-                )
+        } catch (t: Throwable) {
+            // 기기·OS 별로 insets 제어가 예외를 던질 수 있습니다. 전체화면만 포기하고 계속 갑니다.
+            Log.w(TAG, "전체화면 전환 실패", t)
         }
     }
 
@@ -133,41 +224,69 @@ class MainActivity : Activity() {
      */
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        if (!pageReady) {
+        val view = webView
+        if (view == null || !pageReady) {
             finish()
             return
         }
-        webView.evaluateJavascript(
-            "(window.godwatchBack && window.godwatchBack()) ? 'handled' : 'pass'"
-        ) { result ->
-            if (result?.contains("handled") != true) finish()
+        try {
+            view.evaluateJavascript(
+                "(window.godwatchBack && window.godwatchBack()) ? 'handled' : 'pass'"
+            ) { result ->
+                if (result?.contains("handled") != true) finish()
+            }
+        } catch (t: Throwable) {
+            Log.w(TAG, "뒤로가기 처리 실패", t)
+            finish()
         }
     }
 
     override fun onPause() {
         // 백그라운드로 갈 때 문명 상태를 한 번 저장합니다.
-        if (pageReady) {
-            webView.evaluateJavascript(
-                "window.godwatchSave && window.godwatchSave()", null
-            )
+        webView?.let { view ->
+            try {
+                if (pageReady) {
+                    view.evaluateJavascript(
+                        "window.godwatchSave && window.godwatchSave()", null
+                    )
+                }
+                view.onPause()
+            } catch (t: Throwable) {
+                Log.w(TAG, "onPause 처리 실패", t)
+            }
         }
-        webView.onPause()
         super.onPause()
     }
 
     override fun onResume() {
         super.onResume()
-        webView.onResume()
+        try {
+            webView?.onResume()
+        } catch (t: Throwable) {
+            Log.w(TAG, "onResume 처리 실패", t)
+        }
         hideSystemBars()
     }
 
     override fun onDestroy() {
-        webView.destroy()
+        webView?.let { view ->
+            try {
+                view.stopLoading()
+                (view.parent as? ViewGroup)?.removeView(view)
+                view.destroy()
+            } catch (t: Throwable) {
+                Log.w(TAG, "WebView 정리 실패", t)
+            }
+        }
+        webView = null
+        pageReady = false
         super.onDestroy()
     }
 
     private companion object {
+        const val TAG = "GodWatch"
         const val DOMAIN = "appassets.androidplatform.net"
         const val PAGE_URL = "https://$DOMAIN/assets/www/index.html"
+        val BG_COLOR: Int = Color.parseColor("#070B14")
     }
 }

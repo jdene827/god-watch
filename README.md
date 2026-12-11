@@ -6,7 +6,23 @@
 
 - 안드로이드 앱: 전체 화면 WebView 하나 (`MainActivity.kt`)
 - 게임 본체: `app/src/main/assets/www/index.html` — Three.js 단일 파일
-- `versionCode 1`, `versionName 0.1.0`, `applicationId com.jdene.godwatch`, `minSdk 24`, `targetSdk 35`
+- `versionCode 2`, `versionName 0.1.1`, `applicationId com.jdene.godwatch`, `minSdk 24`, `targetSdk 35`
+
+## 0.1.1 — 실행 직후 종료 대응 (2026-12-11)
+
+0.1.0 을 폰에 설치하니 켜자마자 꺼지는 문제가 있었습니다. 0.1.1 에서는
+
+- 화면(루트 뷰)을 붙인 **뒤에** 전체화면으로 전환하고(`setContentView` → `webView.post { hideSystemBars() }`),
+  `insetsController` 접근을 `try/catch` 로 감쌌습니다.
+- WebView 생성·설정·로드 전체를 `try/catch` 로 감싸, 실패하면 앱이 죽는 대신
+  화면에 사유를 보여 주고(누르면 재시작) 넘어갑니다.
+- `onPause`/`onResume`/`onDestroy`/뒤로가기도 `webView != null` 가드를 두고 예외를 삼킵니다.
+- 웹 쪽도 부팅 예외를 `window.onerror` 로 잡아 검은 화면 대신 원인을 표시하고,
+  WebGL 을 못 열면 안내 문구를 남깁니다. 부팅 성공 시 `godwatch:ready` 를 logcat 에 남깁니다.
+- **에뮬레이터 실행 검증 CI**(`docs/launch-smoke.yml`)를 추가했습니다.
+  빌드만 통과하고 실행이 안 되는 일을 막기 위해, 에뮬레이터에서 앱을 실제로 띄워
+  프로세스 생존·크래시 버퍼·`godwatch:ready` 를 확인합니다.
+  (워크플로 권한 때문에 원문은 `docs/` 에 두었습니다 — `docs/ci.yml` 과 같은 방식으로 옮기면 됩니다)
 
 ## 지금 되는 것 (0.1.0)
 
@@ -102,6 +118,8 @@ scripts/ai_coder.py                                    Gemini 코드 수정 (전
 scripts/ci.sh                                          빌드 or AI 모드 실행
 scripts/publish.sh                                     AI 결과 → 브랜치 → PR
 scripts/check_web.sh                                   인라인 스크립트 문법 검사
+scripts/smoke_launch.sh                                에뮬레이터 실행 검증 (크래시·웹 부팅 확인)
+docs/launch-smoke.yml                                  실행 검증 CI 원문 (.github/workflows/launch-smoke.yml 로 복사)
 docs/ci.yml                                            워크플로 원문 (.github/workflows/ci.yml 로 복사)
 SPEC.md                                                게임·기술 규칙 (AI도 준수)
 ```
