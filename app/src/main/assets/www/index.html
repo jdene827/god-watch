@@ -493,8 +493,8 @@
     raycaster = new THREE.Raycaster();
 
     // 미니어처 판타지 피규어 스타일 주민 (몸체 + 입체감 있는 둥근 머리)
-    var bodyGeo = geo('vbody', function () { return new THREE.ConeGeometry(0.14, 0.42, 5); });
-    var headGeo = geo('vhead', function () { return new THREE.SphereGeometry(0.11, 7, 6); });
+    var bodyGeo = geo('vbody', function () { return new THREE.SphereGeometry(0.16, 10, 8); });
+    var headGeo = geo('vhead', function () { return new THREE.SphereGeometry(0.115, 12, 10); });
     bodyMesh = new THREE.InstancedMesh(bodyGeo, new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }), MAXV);
     headMesh = new THREE.InstancedMesh(headGeo, new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }), MAXV);
     bodyMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -542,16 +542,18 @@
     return n > 0.4 ? 0xf0f5fa : 0xdeeaec;
   }
   function buildTerrainMesh() {
+    // 원본 높이맵을 2배 세분화해 타일 경계가 아닌 연속적인 지형 표면으로 렌더링한다.
     var N = world.N, c = CFG.cell, half = (N - 1) * c / 2;
+    var S = (N - 1) * 2, step = c / 2;
     var pos = [], col = [], colObj = new THREE.Color();
-    for (var j = 0; j < N - 1; j++) {
-      for (var i = 0; i < N - 1; i++) {
-        var x0 = i * c - half, x1 = (i + 1) * c - half;
-        var z0 = j * c - half, z1 = (j + 1) * c - half;
-        var y00 = world.hs[j * N + i], y10 = world.hs[j * N + i + 1];
-        var y01 = world.hs[(j + 1) * N + i], y11 = world.hs[(j + 1) * N + i + 1];
+    for (var j = 0; j < S; j++) {
+      for (var i = 0; i < S; i++) {
+        var x0 = i * step - half, x1 = (i + 1) * step - half;
+        var z0 = j * step - half, z1 = (j + 1) * step - half;
+        var y00 = heightAt(x0, z0), y10 = heightAt(x1, z0);
+        var y01 = heightAt(x0, z1), y11 = heightAt(x1, z1);
         var avg = (y00 + y10 + y01 + y11) / 4;
-        colObj.setHex(terrainColor(avg, i, j));
+        colObj.setHex(terrainColor(avg, Math.floor(i / 2), Math.floor(j / 2)));
         pushTri(pos, col, x0, y00, z0, x0, y01, z1, x1, y10, z0, colObj);
         pushTri(pos, col, x1, y10, z0, x0, y01, z1, x1, y11, z1, colObj);
       }
@@ -560,7 +562,7 @@
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     g.computeVertexNormals();
-    var m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
+    var m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: false }));
     m.name = 'terrain';
     return m;
   }
@@ -673,26 +675,37 @@
     }
     world.trees = trees;
     var tCount = Math.min(trees.length, 440);
-    var trunk = new THREE.InstancedMesh(cylG(0.06, 0.1, 0.45, 5), mat(0x5c4033), tCount);
-    var leaf = new THREE.InstancedMesh(coneG(0.48, 1.25, 5), mat(0xffffff), tCount);
+    var trunk = new THREE.InstancedMesh(cylG(0.07, 0.12, 0.58, 7), mat(0x65452f), tCount);
+    var crownA = new THREE.InstancedMesh(sphG(0.48, 10, 8), mat(0xffffff), tCount);
+    var crownB = new THREE.InstancedMesh(sphG(0.34, 9, 7), mat(0xffffff), tCount);
     trunk.instanceMatrix.setUsage(THREE.StaticDrawUsage);
-
     for (var t = 0; t < tCount; t++) {
       var tr = trees[t];
-      var s = 0.7 + hash2(t, 3, 11) * 0.7;
-      dummy.position.set(tr[0], tr[2] + 0.22 * s, tr[1]);
-      dummy.rotation.set(0, hash2(t, 9, 13) * 6.28, 0);
+      var s = 0.72 + hash2(t, 3, 11) * 0.72;
+      var yaw = hash2(t, 9, 13) * 6.28;
+      var green = new THREE.Color().setHSL(0.27 + hash2(t, 7, 17) * 0.09, 0.52, 0.31 + hash2(t, 2, 19) * 0.13);
+      dummy.position.set(tr[0], tr[2] + 0.29 * s, tr[1]);
+      dummy.rotation.set(0, yaw, 0);
       dummy.scale.set(s, s, s);
       dummy.updateMatrix();
       trunk.setMatrixAt(t, dummy.matrix);
-      dummy.position.y = tr[2] + 0.45 * s + 0.58 * s;
+      dummy.position.set(tr[0], tr[2] + 0.86 * s, tr[1]);
+      dummy.rotation.set(0, yaw, 0);
+      dummy.scale.set(0.83 * s, 0.78 * s, 0.83 * s);
       dummy.updateMatrix();
-      leaf.setMatrixAt(t, dummy.matrix);
-      leaf.setColorAt(t, new THREE.Color().setHSL(0.28 + hash2(t, 7, 17) * 0.08, 0.55, 0.26 + hash2(t, 2, 19) * 0.14));
+      crownA.setMatrixAt(t, dummy.matrix);
+      crownA.setColorAt(t, green);
+      dummy.position.set(tr[0] + Math.cos(yaw) * 0.22 * s, tr[2] + 1.08 * s, tr[1] + Math.sin(yaw) * 0.22 * s);
+      dummy.scale.set(0.58 * s, 0.58 * s, 0.58 * s);
+      dummy.updateMatrix();
+      crownB.setMatrixAt(t, dummy.matrix);
+      crownB.setColorAt(t, green.clone().offsetHSL(0.015, 0.02, 0.035));
     }
-    if (leaf.instanceColor) leaf.instanceColor.needsUpdate = true;
+    if (crownA.instanceColor) crownA.instanceColor.needsUpdate = true;
+    if (crownB.instanceColor) crownB.instanceColor.needsUpdate = true;
     worldGroup.add(trunk);
-    worldGroup.add(leaf);
+    worldGroup.add(crownA);
+    worldGroup.add(crownB);
 
     var rCount = Math.min(rocks.length, 110);
     if (rCount > 0) {
@@ -891,7 +904,7 @@
         g.add(place(new THREE.Mesh(coneG(0.48, 0.55, 4), mat(roof)), 0, 1.55, 0));
       } else if (era === 2) {
         // 중세 성채
-        g.add(place(new THREE.Mesh(boxG(1.6, 1.2, 1.4), mat(0x999288)), 0, 0.6, 0));
+        g.add(place(new THREE.Mesh(cylG(0.88, 0.96, 1.2, 10), mat(0x999288)), 0, 0.6, 0));
         g.add(place(new THREE.Mesh(cylG(0.32, 0.36, 2.0, 6), mat(0xa8a096)), -0.82, 1.0, -0.55));
         g.add(place(new THREE.Mesh(cylG(0.32, 0.36, 2.0, 6), mat(0xa8a096)), 0.82, 1.0, -0.55));
         g.add(place(new THREE.Mesh(coneG(0.44, 0.75, 6), mat(roof)), -0.82, 2.32, -0.55));
@@ -899,8 +912,8 @@
         g.add(place(new THREE.Mesh(boxG(0.36, 0.24, 0.03), basic(c)), 0.2, 2.8, 0));
       } else if (era === 3) {
         // 근대 관공서/타워
-        g.add(place(new THREE.Mesh(boxG(1.7, 1.4, 1.5), mat(0xa69580)), 0, 0.7, 0));
-        g.add(place(new THREE.Mesh(boxG(0.65, 1.0, 0.65), mat(0xbeaf9b)), 0, 1.9, 0));
+        g.add(place(new THREE.Mesh(cylG(0.9, 1.0, 1.4, 10), mat(0xa69580)), 0, 0.7, 0));
+        g.add(place(new THREE.Mesh(cylG(0.34, 0.42, 1.0, 9), mat(0xbeaf9b)), 0, 1.9, 0));
         g.add(place(new THREE.Mesh(cylG(0.18, 0.18, 0.06, 10), basic(0xfff1b8)), 0, 2.55, 0));
         g.add(place(new THREE.Mesh(coneG(0.38, 0.55, 4), mat(0x594a3c)), 0, 2.85, 0));
       } else {
@@ -914,11 +927,11 @@
         g.add(place(new THREE.Mesh(cylG(0.45, 0.52, 0.46, 6), mat(wood)), 0, 0.23, 0));
         g.add(place(new THREE.Mesh(coneG(0.58, 0.42, 6), mat(roof)), 0, 0.65, 0));
       } else if (era === 2) {
-        g.add(place(new THREE.Mesh(boxG(0.65, 0.52, 0.62), mat(0xb8a78a)), 0, 0.26, 0));
-        g.add(place(new THREE.Mesh(coneG(0.52, 0.38, 4), mat(roof)), 0, 0.7, 0));
+        g.add(place(new THREE.Mesh(cylG(0.43, 0.48, 0.56, 10), mat(0xb8a78a)), 0, 0.28, 0));
+        g.add(place(new THREE.Mesh(coneG(0.55, 0.48, 8), mat(roof)), 0, 0.76, 0));
       } else if (era === 3) {
-        g.add(place(new THREE.Mesh(boxG(0.7, 0.65, 0.65), mat(0x9e6d56)), 0, 0.32, 0));
-        g.add(place(new THREE.Mesh(boxG(0.74, 0.07, 0.7), mat(0x4d4a46)), 0, 0.68, 0));
+        g.add(place(new THREE.Mesh(cylG(0.42, 0.46, 0.68, 10), mat(0x9e6d56)), 0, 0.34, 0));
+        g.add(place(new THREE.Mesh(coneG(0.52, 0.28, 8), mat(0x4d4a46)), 0, 0.78, 0));
       } else {
         g.add(place(new THREE.Mesh(cylG(0.32, 0.36, 0.65, 8), mat(0xbbe0ff, 0.92)), 0, 0.32, 0));
         g.add(place(new THREE.Mesh(sphG(0.32, 8, 6), mat(0x9ed0ff, 0.9)), 0, 0.72, 0));
