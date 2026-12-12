@@ -38,14 +38,15 @@
 
   #tribes { display: flex; gap: 6px; pointer-events: auto; }
   .tchip {
-    display: flex; flex-direction: column; align-items: center; gap: 2px;
+    display: flex; align-items: center; gap: 6px;
     background: rgba(255, 252, 244, 0.9); border: 1px solid rgba(206, 178, 132, 0.7);
-    border-radius: 12px; padding: 5px 7px 4px; box-shadow: 0 4px 12px rgba(96, 74, 44, 0.12);
+    border-radius: 12px; padding: 6px 10px; box-shadow: 0 4px 12px rgba(96, 74, 44, 0.12);
     backdrop-filter: blur(10px); transition: transform .12s ease;
   }
   .tchip:active { transform: scale(0.94); }
-  .tdot { width: 13px; height: 13px; border-radius: 50%; }
-  .tpop { font-size: 9.5px; color: #8b7960; font-weight: 700; }
+  .temblem { width: 18px; height: 18px; display: flex; align-items: center; justify-content: center; }
+  .tname { font-size: 11.5px; font-weight: 800; color: #5a4632; }
+  .tpop { font-size: 11px; font-weight: 800; }
 
   /* ---------- 상단 1줄 연대기 (터치하면 펼침) ---------- */
   #feedbar {
@@ -257,7 +258,7 @@
     islandR: 30,
     yearsPerSec: 2.2,
     maxVillagers: 420,
-    saveKey: 'godwatch.save.v4',
+    saveKey: 'godwatch.save.v5',
     blessYears: 30
   };
   var ERAS = [
@@ -270,13 +271,25 @@
   var TRAITS = ['용맹', '지혜', '번식', '신앙', '발명'];
   var POWERS = ['불꽃 다루기', '바람 걷기', '물의 축복', '땅울림', '별읽기', '치유의 손', '얼음 숨결', '그림자 걷기', '번개 부르기', '생명 나눔'];
   var SPECIES = [
-    { name: '인간', note: '무리를 빨리 늘리고 무엇이든 적응합니다.', bonus: { '번식': 2 } },
-    { name: '엘프', note: '나무와 별의 말을 듣습니다.', bonus: { '지혜': 2 } },
-    { name: '드워프', note: '돌과 쇠를 다루는 손을 가졌습니다.', bonus: { '발명': 2 } },
-    { name: '수인', note: '발이 빠르고 사냥에 능합니다.', bonus: { '용맹': 2 } },
-    { name: '정령족', note: '날씨가 바뀌면 몸이 먼저 압니다.', bonus: { '신앙': 2 } },
-    { name: '거인족', note: '몸집과 힘이 남다릅니다.', bonus: { '용맹': 2 } }
+    { name: '인간', note: '무리를 빨리 늘리고 무엇이든 적응합니다.', bonus: { '번식': 2 }, weight: 28, look: { skin: 0xf1d3b0, cloth: 0x8a6a44, h: 1.0, w: 1.0 } },
+    { name: '엘프', note: '나무와 별의 말을 듣습니다.', bonus: { '지혜': 2 }, weight: 16, look: { skin: 0xf7e6c8, cloth: 0x4f9a63, h: 1.06, w: 0.92, ear: 1 } },
+    { name: '드워프', note: '돌과 쇠를 다루는 손을 가졌습니다.', bonus: { '발명': 2 }, weight: 16, look: { skin: 0xe6b489, cloth: 0x8a5a30, h: 0.74, w: 1.20, beard: 1 } },
+    { name: '오크', note: '힘으로 밀어붙이고 싸움을 두려워하지 않습니다.', bonus: { '용맹': 2 }, weight: 14, look: { skin: 0x6f9a4a, cloth: 0x5c3a26, h: 1.12, w: 1.26, horn: 2 } },
+    { name: '수인', note: '발이 빠르고 사냥에 능합니다.', bonus: { '용맹': 1, '번식': 1 }, weight: 12, look: { skin: 0xd8a86f, cloth: 0x8b6a3f, h: 0.96, w: 1.02, ear: 2, tail: 1 } },
+    { name: '정령족', note: '날씨가 바뀌면 몸이 먼저 압니다.', bonus: { '신앙': 2 }, weight: 8, look: { skin: 0xbfe6dc, cloth: 0xa9d8ea, h: 0.98, w: 0.94, wing: 2, orb: 1 } },
+    { name: '기계족', note: '스스로 고치고 스스로 계산합니다.', bonus: { '발명': 2 }, weight: 4, look: { skin: 0xc7ccd6, cloth: 0x6b7280, h: 1.02, w: 1.06, visor: 1, horn: 3 } },
+    { name: '용혈족', note: '오래 살고 불을 견딥니다.', bonus: { '지혜': 1, '신앙': 1 }, weight: 2, look: { skin: 0xb85c48, cloth: 0x7a2f2f, h: 1.04, w: 1.05, horn: 1, wing: 1 } }
   ];
+  var SPECIES_EMBLEM = {
+    '인간': '<svg viewBox="0 0 18 18" width="18" height="18"><circle cx="9" cy="6" r="3.5" fill="currentColor"/><path d="M3 15c0-3.3 2.7-5 6-5s6 1.7 6 5z" fill="currentColor"/></svg>',
+    '엘프': '<svg viewBox="0 0 18 18" width="18" height="18"><path d="M9 2C6 7 4 11 4 14c0 1.5 2.2 2 5 2s5-.5 5-2c0-3-2-7-5-12z" fill="currentColor"/></svg>',
+    '드워프': '<svg viewBox="0 0 18 18" width="18" height="18"><path d="M4 8h10v3C14 14 12 16 9 16S4 14 4 11V8z" fill="currentColor"/><circle cx="9" cy="5" r="3" fill="currentColor"/></svg>',
+    '오크': '<svg viewBox="0 0 18 18" width="18" height="18"><path d="M5 4h8v10H5z" fill="currentColor"/><path d="M6 14l2 3h2l2-3z" fill="currentColor"/></svg>',
+    '수인': '<svg viewBox="0 0 18 18" width="18" height="18"><path d="M3 3l3 5H5l-2-5zm12 0l-3 5h2l2-5z" fill="currentColor"/><circle cx="9" cy="10" r="4" fill="currentColor"/></svg>',
+    '정령족': '<svg viewBox="0 0 18 18" width="18" height="18"><path d="M9 1l2 6 6 2-6 2-2 6-2-6-6-2 6-2z" fill="currentColor"/></svg>',
+    '기계족': '<svg viewBox="0 0 18 18" width="18" height="18"><circle cx="9" cy="9" r="4" fill="currentColor"/><circle cx="9" cy="9" r="7" stroke="currentColor" stroke-width="2" fill="none"/></svg>',
+    '용혈족': '<svg viewBox="0 0 18 18" width="18" height="18"><path d="M5 2l2 4-2 2h8l-2-2 2-4-4 3-4-3z" fill="currentColor"/><circle cx="9" cy="11" r="3" fill="currentColor"/></svg>'
+  };
   var PALETTE = [0xe4714c, 0x4a90c2, 0x5cb87a, 0xe0a63c, 0x9b7cc9, 0xe08aa8];
   var PEOPLE = ['가람', '나린', '다온', '라온', '마루', '바다', '사랑', '아라', '자람', '차오',
     '카이', '타린', '파온', '하람', '서진', '지후', '민재', '준서', '연우', '유하',
@@ -576,6 +589,7 @@
      ===================================================================== */
   var renderer, scene, camera, dirLight, hemiLight, worldGroup, actorGroup, skyDome;
   var bodyMesh, headMesh, MAXV = CFG.maxVillagers;
+  var earMesh, hornMesh, wingMesh, beardMesh, visorMesh, tailMesh, orbMesh;
   var dummy, raycaster, pointerNDC = { x: 0, y: 0 };
   var rainPoints, snowPoints, cloudGroup, windmillSails, balloon, wizardOrb, castleFlags;
   var cam = { yaw: 0.59, pitch: 0.40, dist: 150, tYaw: 0.59, tPitch: 0.40, tDist: 150, target: new THREE.Vector3(0, -1.6, 0) };
@@ -734,6 +748,37 @@
     headMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     bodyMesh.frustumCulled = false;
     headMesh.frustumCulled = false;
+
+    // Parts InstancedMeshes (ear, horn, wing, beard, visor, tail, orb)
+    var earGeo = coneG(0.045, 0.16, 4);
+    var hornGeo = coneG(0.035, 0.22, 4);
+    var wingGeo = boxG(0.18, 0.25, 0.04);
+    var beardGeo = boxG(0.14, 0.22, 0.08);
+    var visorGeo = boxG(0.22, 0.05, 0.08);
+    var tailGeo = coneG(0.04, 0.22, 4);
+    var orbGeo = sphG(0.06, 6, 5);
+
+    earMesh = new THREE.InstancedMesh(earGeo, new THREE.MeshToonMaterial({ color: 0xf1d3b0, gradientMap: toonGradientMap() }), 2 * MAXV);
+    hornMesh = new THREE.InstancedMesh(hornGeo, new THREE.MeshToonMaterial({ color: 0xe8e2d0, gradientMap: toonGradientMap() }), 2 * MAXV);
+    wingMesh = new THREE.InstancedMesh(wingGeo, new THREE.MeshToonMaterial({ color: 0xcdeeff, transparent: true, opacity: 0.8, gradientMap: toonGradientMap() }), 2 * MAXV);
+    beardMesh = new THREE.InstancedMesh(beardGeo, new THREE.MeshToonMaterial({ color: 0x6b4423, gradientMap: toonGradientMap() }), MAXV);
+    visorMesh = new THREE.InstancedMesh(visorGeo, new THREE.MeshBasicMaterial({ color: 0x7fe6ff }), MAXV);
+    tailMesh = new THREE.InstancedMesh(tailGeo, new THREE.MeshToonMaterial({ color: 0x8b6a3f, gradientMap: toonGradientMap() }), MAXV);
+    orbMesh = new THREE.InstancedMesh(orbGeo, new THREE.MeshBasicMaterial({ color: 0xcdeeff, transparent: true, opacity: 0.75 }), MAXV);
+
+    var allParts = [earMesh, hornMesh, wingMesh, beardMesh, visorMesh, tailMesh, orbMesh];
+    for (var p = 0; p < allParts.length; p++) {
+      allParts[p].instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      allParts[p].frustumCulled = false;
+      for (var i = 0; i < allParts[p].count; i++) {
+        dummy.position.set(0, -90, 0);
+        dummy.scale.set(0.001, 0.001, 0.001);
+        dummy.updateMatrix();
+        allParts[p].setMatrixAt(i, dummy.matrix);
+      }
+      actorGroup.add(allParts[p]);
+    }
+
     for (var i = 0; i < MAXV; i++) {
       dummy.position.set(0, -90, 0);
       dummy.scale.set(0.001, 0.001, 0.001);
@@ -1310,7 +1355,6 @@
         if (o.isMesh) {
           if (o.material && o.material.color) {
             var hexStr = '0x' + o.material.color.getHexString();
-            // 모델 원본이 doubleSided 이므로 matDS(양면 툰 재질) 로 치환합니다.
             o.material = matDS(parseInt(hexStr, 16), 1);
           }
           o.castShadow = true;
@@ -1354,7 +1398,8 @@
     var y = getTerrainY(c.x, c.z);
     var g = new THREE.Group();
     g.position.set(c.x, y - 0.25, c.z);
-    g.rotation.y = world.exitAng + 2.55 + 0.5;
+    var bp = world.river[Math.round(world.river.length * 0.56)];
+    g.rotation.y = Math.atan2(bp[0] - c.x, bp[1] - c.z);
     world.decor.push({ x: c.x, z: c.z, r: 9.8 });
     addBlobShadow(g, 9.6, 9.6, 0.04);
 
@@ -1373,7 +1418,6 @@
     grassRing.userData.keepOnGLB = true;
     g.add(grassRing);
 
-    // 1. Stone skirt (기단 스커트)
     var skirtSegs = 32;
     var skirtPos = [], skirtUv = [], skirtCol = [];
     var skirtMat = matDS(0xcdb494, 1, 'stone');
@@ -1408,7 +1452,6 @@
     skirtMesh.userData.keepOnGLB = true;
     g.add(skirtMesh);
 
-    // 2. Widener stepping stone ring (디딤돌 링)
     var stepPos = [], stepCol = [], stepUv = [];
     var topR2 = 10.35, topY2 = -0.12, botR2 = 10.7;
     var stepVertsTop = [], stepVertsBot = [];
@@ -1486,16 +1529,16 @@
     g.add(meshOf(boxG(1.7, 1.9, 0.25), wood, 0, 1.55, half + 0.06));
     g.add(meshOf(coneG(1.2, 0.9, 4), purple, 0, 2.75, half + 0.1));
 
-    // 3. Castle gate steps 3 tiers
+    // 3. Castle gate steps 6 tiers
     var stepMat = mat(0xd8c3a2, 1, 'stone');
-    var stepWidth = 2.2, stepDepth = 0.42, stepHeight = 0.22;
-    var baseZ = half + 0.1;
-    for (var st = 0; st < 3; st++) {
-      var sz = baseZ + st * stepDepth;
+    var stepWidth = 2.4, stepDepth = 0.40, stepHeight = 0.30;
+    for (var st = 0; st < 6; st++) {
+      var sz = 8.05 + st * stepDepth;
       var localCenter = new THREE.Vector3(0, 0, sz);
       var worldCenter = localCenter.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), g.rotation.y).add(g.position);
       var terrY = getTerrainY(worldCenter.x, worldCenter.z);
       var localY = (terrY - g.position.y) + st * stepHeight - 0.05;
+      localY = Math.min(localY, 0.85 - 0.02);
       var sBox = meshOf(boxG(stepWidth, stepHeight, stepDepth), stepMat, 0, localY + stepHeight / 2, sz);
       sBox.castShadow = false;
       sBox.receiveShadow = true;
@@ -2104,139 +2147,6 @@
   /* =====================================================================
      6. 세계 만들기 (시뮬레이션)
      ===================================================================== */
-  function initWorldShape(seed) {
-    var rng = mulberry32((seed ^ 0x85ebca6b) >>> 0);
-    world.seed = seed;
-    world.edgePhase = [rng() * 6.28, rng() * 6.28, rng() * 6.28];
-    world.exitAng = 0.98 + (rng() - 0.5) * 0.2;
-    var ca = world.exitAng + 2.55 + (rng() - 0.5) * 0.25;
-    world.castleAng = ca;
-    var cer = edgeRadiusAt(ca);
-    world.castle = { x: Math.cos(ca) * cer * 0.60, z: Math.sin(ca) * cer * 0.60 };
-    buildRiver();
-  }
-
-  function newState() {
-    return {
-      year: 1, speed: 1, weather: '맑음',
-      tribes: [], villagers: [], buildings: [], chronicle: [],
-      blessings: {}, nextEventYear: 5, eraAnnounced: [true, false, false, false, false],
-      leaderSeq: 0
-    };
-  }
-
-  function spreadPoints(count, rng) {
-    var pts = [];
-    for (var need = 16; need > 5; need -= 3) {
-      pts = [];
-      for (var a = 0; a < 1400 && pts.length < count; a++) {
-        var ang = rng() * 6.283;
-        var rf = 0.2 + rng() * 0.6;
-        var er = edgeRadiusAt(ang);
-        var x = Math.cos(ang) * er * rf;
-        var z = Math.sin(ang) * er * rf;
-        if (!isLand(x, z)) continue;
-        if (riverDist(x, z).d < 5.2) continue;
-        if (nearDecor(x, z, 4.2)) continue;
-        var ok = true;
-        for (var b = 0; b < pts.length; b++) {
-          var dx = pts[b].x - x, dz = pts[b].z - z;
-          if (Math.sqrt(dx * dx + dz * dz) < need) { ok = false; break; }
-        }
-        if (ok) pts.push({ x: x, z: z });
-      }
-      if (pts.length >= count) return pts;
-    }
-    while (pts.length < count) pts.push({ x: (rng() - 0.5) * 10, z: (rng() - 0.5) * 10 });
-    return pts;
-  }
-
-  function uniqueTribeName(used) {
-    for (var i = 0; i < 200; i++) {
-      var n = pick(TRIBE_A) + pick(TRIBE_B);
-      if (!used[n]) { used[n] = 1; return n; }
-    }
-    return '무명족' + Object.keys(used).length;
-  }
-
-  function makeTribes(seed) {
-    var rng = mulberry32((seed ^ 0x9e3779b9) >>> 0);
-    var pts = spreadPoints(4, rng);
-    var species = shuffle(SPECIES.slice());
-    var colors = shuffle(PALETTE.slice());
-    var used = {};
-    for (var k = 0; k < 4; k++) {
-      var sp = species[k % species.length];
-      var traits = {};
-      for (var ti = 0; ti < TRAITS.length; ti++) {
-        var key = TRAITS[ti];
-        traits[key] = clamp(1 + Math.floor(rng() * 5) + (sp.bonus[key] || 0), 1, 7);
-      }
-      var tribe = {
-        id: 'T' + k, name: uniqueTribeName(used), species: sp.name, note: sp.note,
-        color: colors[k], traits: traits, power: pick(POWERS),
-        food: 26, tech: 0, era: 0, pop: 0,
-        atWar: null, warUntil: 0,
-        x: pts[k].x, z: pts[k].z, radius: 5.5,
-        leaderName: null, alive: true
-      };
-      state.tribes.push(tribe);
-    }
-  }
-
-  function roleFor(tribe, age) {
-    if (age < 15) return '아이';
-    var list = ROLES[clamp(tribe.era, 0, 4)];
-    return pick(list);
-  }
-
-  function freeSlot() {
-    for (var i = 0; i < state.villagers.length; i++) {
-      if (!state.villagers[i].alive) return i;
-    }
-    return state.villagers.length < MAXV ? state.villagers.length : -1;
-  }
-
-  function tribeById(id) {
-    for (var i = 0; i < state.tribes.length; i++) if (state.tribes[i].id === id) return state.tribes[i];
-    return null;
-  }
-
-  function spawnVillager(tribe, opts) {
-    var slot = freeSlot();
-    if (slot < 0) return null;
-    var age = opts && opts.age != null ? opts.age : randInt(17, 34);
-    var v = {
-      id: 'V' + (++seq.v), name: pick(PEOPLE), tribe: tribe.id, slot: slot,
-      role: roleFor(tribe, age), age: age, born: state.year - age,
-      x: tribe.x, z: tribe.z, tx: tribe.x, tz: tribe.z, dir: 0,
-      phase: Math.random() * 6.28, wait: 0,
-      power: Math.random() < 0.07 ? pick(POWERS) : null,
-      alive: true, lifespan: 44 + randInt(0, 32) + tribe.era * 4
-    };
-    var angle = Math.random() * 6.28, dist = 1 + Math.random() * 3.2;
-    for (var t = 0; t < 8; t++) {
-      var x = tribe.x + Math.cos(angle) * dist;
-      var z = tribe.z + Math.sin(angle) * dist;
-      if (isLand(x, z) && riverDist(x, z).d > 1.8) { v.x = x; v.z = z; break; }
-      angle += 0.9;
-      dist = 1 + Math.random() * 3.2;
-    }
-    v.tx = v.x; v.tz = v.z;
-    state.villagers[slot] = v;
-    tintVillager(v, tribe);
-    return v;
-  }
-
-  function tintVillager(v) {
-    var tribe = tribeById(v.tribe);
-    if (!tribe || v.slot == null) return;
-    var c = new THREE.Color(tribe.color);
-    bodyMesh.setColorAt(v.slot, c);
-    headMesh.setColorAt(v.slot, new THREE.Color(tribe.color).lerp(new THREE.Color(0xffe9c9), 0.5));
-    if (bodyMesh.instanceColor) bodyMesh.instanceColor.needsUpdate = true;
-    if (headMesh.instanceColor) headMesh.instanceColor.needsUpdate = true;
-  }
 
   function makeBuilding(type, era, tribe, b) {
     var g = new THREE.Group();
@@ -2304,6 +2214,12 @@
     } else if (type === 'monument') {
       g.add(place(new THREE.Mesh(boxG(0.5, 1.5, 0.5), mat(0xeae2ce, 1, 'stone')), 0, 0.75, 0));
       g.add(place(new THREE.Mesh(sphG(0.26, 8, 6), basic(0xffe9a3)), 0, 1.6, 0));
+    } else if (type === 'shop') {
+      g.add(place(new THREE.Mesh(boxG(0.8, 0.55, 0.7), mat(0xf4ece0, 1, 'wood')), 0, 0.27, 0));
+      g.add(place(new THREE.Mesh(boxG(0.86, 0.12, 0.76), mat(0xd9614c)), 0, 0.6, 0.15));
+      g.add(place(new THREE.Mesh(boxG(0.86, 0.12, 0.76), mat(0xfffaf0)), 0, 0.6, -0.15));
+      g.add(place(new THREE.Mesh(boxG(0.2, 0.3, 0.05), mat(0x8a6a44), 0, 0.4, 0.38)));
+      g.add(place(new THREE.Mesh(cylG(0.1, 0.12, 0.2, 6), mat(0xd8c3a2)), -0.25, 0.1, 0.3));
     }
 
     var hw = (type === 'center') ? 0.95 : 0.55;
@@ -2320,7 +2236,7 @@
     g.traverse(function (o) {
       if (o.isMesh) {
         o.userData = { kind: 'building', id: b.id };
-        o.castShadow = true;
+        o.castShadow = (type !== 'shop');
         o.receiveShadow = true;
       }
     });
@@ -2391,6 +2307,7 @@
   function ensureBuildings(tribe) {
     if (!tribe.alive) return;
     if (countBuildings(tribe, 'center') === 0) addBuilding(tribe, 'center');
+    if (countBuildings(tribe, 'shop') === 0) addBuilding(tribe, 'shop');
     var wantHouses = clamp(Math.ceil(tribe.pop / 4), 1, 8);
     var wantFarms = clamp(Math.floor(tribe.pop / 7) + 1, 1, 3);
     var wantWorks = tribe.era >= 1 ? clamp(Math.floor(tribe.pop / 12) + 1, 1, 2) : 0;
@@ -2726,31 +2643,167 @@
   /* =====================================================================
      9. 렌더링 갱신
      ===================================================================== */
+  var updateFrameCounter = 0;
   function syncVillagers(time) {
+    updateFrameCounter++;
+    var updateParts = (updateFrameCounter % 2 === 0);
+
     for (var i = 0; i < state.villagers.length; i++) {
       var v = state.villagers[i];
       if (!v || v.slot == null) continue;
+      var slot = v.slot;
       if (!v.alive) {
         dummy.position.set(0, -90, 0);
         dummy.scale.set(0.001, 0.001, 0.001);
         dummy.updateMatrix();
-        bodyMesh.setMatrixAt(v.slot, dummy.matrix);
-        headMesh.setMatrixAt(v.slot, dummy.matrix);
+        bodyMesh.setMatrixAt(slot, dummy.matrix);
+        headMesh.setMatrixAt(slot, dummy.matrix);
+        if (updateParts) {
+          earMesh.setMatrixAt(slot * 2, dummy.matrix);
+          earMesh.setMatrixAt(slot * 2 + 1, dummy.matrix);
+          hornMesh.setMatrixAt(slot * 2, dummy.matrix);
+          hornMesh.setMatrixAt(slot * 2 + 1, dummy.matrix);
+          wingMesh.setMatrixAt(slot * 2, dummy.matrix);
+          wingMesh.setMatrixAt(slot * 2 + 1, dummy.matrix);
+          beardMesh.setMatrixAt(slot, dummy.matrix);
+          visorMesh.setMatrixAt(slot, dummy.matrix);
+          tailMesh.setMatrixAt(slot, dummy.matrix);
+          orbMesh.setMatrixAt(slot, dummy.matrix);
+        }
         continue;
       }
+      var tr = tribeById(v.tribe);
+      var sp = tr ? (SPECIES.find(function(s){return s.name === tr.species;}) || SPECIES[0]) : SPECIES[0];
+      var look = sp.look;
       var h = heightAt(v.x, v.z);
       var bob = v.moving ? Math.sin(time * 9 + v.phase) * 0.03 : 0;
-      dummy.position.set(v.x, h + 0.16 + bob, v.z);
+
+      var scaleH = look.h, scaleW = look.w;
+      dummy.position.set(v.x, h + (0.16 * scaleH) + bob, v.z);
       dummy.rotation.set(0, v.dir, 0);
-      dummy.scale.set(1, 1, 1);
+      dummy.scale.set(scaleW, scaleH, scaleW);
       dummy.updateMatrix();
-      bodyMesh.setMatrixAt(v.slot, dummy.matrix);
-      dummy.position.y = h + 0.48 + bob;
+      bodyMesh.setMatrixAt(slot, dummy.matrix);
+
+      dummy.position.set(v.x, h + (0.48 * scaleH) + bob, v.z);
       dummy.updateMatrix();
-      headMesh.setMatrixAt(v.slot, dummy.matrix);
+      headMesh.setMatrixAt(slot, dummy.matrix);
+
+      if (updateParts) {
+        // hide/show parts based on look
+        var hideMat = new THREE.Matrix4().makeScale(0.001, 0.001, 0.001);
+        hideMat.setPosition(0, -90, 0);
+
+        // ears
+        if (look.ear) {
+          var earAng = look.ear === 1 ? 0.4 : 0.6;
+          for (var eSide = -1; eSide <= 1; eSide += 2) {
+            dummy.position.set(v.x + eSide * 0.15 * scaleW, h + (0.52 * scaleH) + bob, v.z);
+            dummy.rotation.set(0, v.dir, eSide * earAng);
+            dummy.scale.setScalar(scaleW);
+            dummy.updateMatrix();
+            earMesh.setMatrixAt(slot * 2 + (eSide < 0 ? 0 : 1), dummy.matrix);
+          }
+        } else {
+          earMesh.setMatrixAt(slot * 2, hideMat);
+          earMesh.setMatrixAt(slot * 2 + 1, hideMat);
+        }
+
+        // horns
+        if (look.horn) {
+          for (var hSide = -1; hSide <= 1; hSide += 2) {
+            dummy.position.set(v.x + hSide * 0.09 * scaleW, h + (0.60 * scaleH) + bob, v.z + (look.horn === 2 ? 0.10 : 0));
+            dummy.rotation.set(0, v.dir, hSide * 0.35);
+            dummy.scale.setScalar(scaleW);
+            dummy.updateMatrix();
+            hornMesh.setMatrixAt(slot * 2 + (hSide < 0 ? 0 : 1), dummy.matrix);
+          }
+        } else {
+          hornMesh.setMatrixAt(slot * 2, hideMat);
+          hornMesh.setMatrixAt(slot * 2 + 1, hideMat);
+        }
+
+        // wings
+        if (look.wing) {
+          for (var wSide = -1; wSide <= 1; wSide += 2) {
+            dummy.position.set(v.x + wSide * 0.17 * scaleW, h + (0.36 * scaleH) + bob, v.z - 0.12);
+            dummy.rotation.set(0.2, v.dir, wSide * 0.2);
+            dummy.scale.setScalar(scaleW);
+            dummy.updateMatrix();
+            wingMesh.setMatrixAt(slot * 2 + (wSide < 0 ? 0 : 1), dummy.matrix);
+          }
+        } else {
+          wingMesh.setMatrixAt(slot * 2, hideMat);
+          wingMesh.setMatrixAt(slot * 2 + 1, hideMat);
+        }
+
+        // beard
+        if (look.beard) {
+          dummy.position.set(v.x, h + (0.40 * scaleH) + bob, v.z + 0.10 * scaleW);
+          dummy.rotation.set(0, v.dir, 0);
+          dummy.scale.setScalar(scaleW);
+          dummy.updateMatrix();
+          beardMesh.setMatrixAt(slot, dummy.matrix);
+        } else {
+          beardMesh.setMatrixAt(slot, hideMat);
+        }
+
+        // visor
+        if (look.visor) {
+          dummy.position.set(v.x, h + (0.50 * scaleH) + bob, v.z + 0.14 * scaleW);
+          dummy.rotation.set(0, v.dir, 0);
+          dummy.scale.setScalar(scaleW);
+          dummy.updateMatrix();
+          visorMesh.setMatrixAt(slot, dummy.matrix);
+        } else {
+          visorMesh.setMatrixAt(slot, hideMat);
+        }
+
+        // tail
+        if (look.tail) {
+          dummy.position.set(v.x, h + (0.22 * scaleH) + bob, v.z - 0.17 * scaleW);
+          dummy.rotation.set(0.5, v.dir, 0);
+          dummy.scale.setScalar(scaleW);
+          dummy.updateMatrix();
+          tailMesh.setMatrixAt(slot, dummy.matrix);
+        } else {
+          tailMesh.setMatrixAt(slot, hideMat);
+        }
+
+        // orb
+        if (look.orb) {
+          dummy.position.set(v.x, h + (0.72 * scaleH) + bob, v.z);
+          dummy.rotation.set(0, 0, 0);
+          dummy.scale.setScalar(scaleW);
+          dummy.updateMatrix();
+          orbMesh.setMatrixAt(slot, dummy.matrix);
+        } else {
+          orbMesh.setMatrixAt(slot, hideMat);
+        }
+      }
     }
     bodyMesh.instanceMatrix.needsUpdate = true;
     headMesh.instanceMatrix.needsUpdate = true;
+    if (updateParts) {
+      earMesh.instanceMatrix.needsUpdate = true;
+      hornMesh.instanceMatrix.needsUpdate = true;
+      wingMesh.instanceMatrix.needsUpdate = true;
+      beardMesh.instanceMatrix.needsUpdate = true;
+      visorMesh.instanceMatrix.needsUpdate = true;
+      tailMesh.instanceMatrix.needsUpdate = true;
+      orbMesh.instanceMatrix.needsUpdate = true;
+    }
+  }
+
+  function tintVillager(v) {
+    var tribe = tribeById(v.tribe);
+    if (!tribe || v.slot == null) return;
+    var sp = SPECIES.find(function(s){return s.name === tribe.species;}) || SPECIES[0];
+    var look = sp.look;
+    bodyMesh.setColorAt(v.slot, new THREE.Color(look.cloth));
+    headMesh.setColorAt(v.slot, new THREE.Color(look.skin));
+    if (bodyMesh.instanceColor) bodyMesh.instanceColor.needsUpdate = true;
+    if (headMesh.instanceColor) headMesh.instanceColor.needsUpdate = true;
   }
 
   function moveVillagers(dt) {
@@ -2910,12 +2963,13 @@
 
     var host = $('tribes');
     var html = '';
-    for (var i = 0; i < state.tribes.length; i++) {
-      var t = state.tribes[i];
-      if (!t.alive) continue;
+    var t = state.tribes[0];
+    if (t && t.alive) {
+      var emblem = SPECIES_EMBLEM[t.species] || SPECIES_EMBLEM['인간'];
       html += '<button class="tchip" data-tribe="' + t.id + '">' +
-        '<i class="tdot" style="background:#' + hex(t.color) + ';box-shadow:0 0 8px #' + hex(t.color) + '66"></i>' +
-        '<span class="tpop">' + t.pop + '</span></button>';
+        '<span class="temblem" style="color:#' + hex(t.color) + '">' + emblem + '</span>' +
+        '<span class="tname">' + escapeHtml(t.name) + '</span>' +
+        '<span class="tpop" style="color:#' + hex(t.color) + '">' + t.pop + '</span></button>';
     }
     if (host.dataset.sig !== html) {
       host.innerHTML = html;
@@ -3011,15 +3065,23 @@
   }
 
   function pickAt(px, py) {
+    var offsets = [[0, 0], [12, 0], [-12, 0], [0, 12], [0, -12], [12, 12], [-12, -12], [12, -12], [-12, 12]];
+    for (var off = 0; off < offsets.length; off++) {
+      pointerNDC.x = ((px + offsets[off][0]) / window.innerWidth) * 2 - 1;
+      pointerNDC.y = -((py + offsets[off][1]) / window.innerHeight) * 2 + 1;
+      raycaster.setFromCamera(pointerNDC, camera);
+
+      var hit = raycaster.intersectObjects([bodyMesh, headMesh], false);
+      if (hit.length) {
+        var v = state.villagers[hit[0].instanceId];
+        if (v && v.alive) { showVillager(v); return; }
+      }
+    }
+
     pointerNDC.x = (px / window.innerWidth) * 2 - 1;
     pointerNDC.y = -(py / window.innerHeight) * 2 + 1;
     raycaster.setFromCamera(pointerNDC, camera);
 
-    var hit = raycaster.intersectObject(bodyMesh, false);
-    if (hit.length) {
-      var v = state.villagers[hit[0].instanceId];
-      if (v && v.alive) { showVillager(v); return; }
-    }
     var objs = [];
     for (var i = 0; i < state.buildings.length; i++) objs.push(state.buildings[i].group);
     var bhit = raycaster.intersectObjects(objs, true);
@@ -3047,15 +3109,33 @@
     $('modal').classList.add('hidden');
   }
 
+  function computeHappiness(v, t) {
+    var hp = 52;
+    if (t) {
+      if (t.food >= 30) hp += 10;
+      else if (t.food < 15) hp -= 14;
+      hp += t.era * 3;
+      if (t.atWar) hp -= 12;
+    }
+    if (blessActive('풍년') || blessActive('지혜') || blessActive('치유') || blessActive('영감')) hp += 8;
+    if (v.power) hp += 6;
+    hp += Math.round((1 - v.age / Math.max(1, v.lifespan)) * 20) - 10;
+    return clamp(hp, 0, 100);
+  }
+
   function showVillager(v) {
     var t = tribeById(v.tribe);
     var status = t && t.atWar ? '전쟁 중' : (v.moving ? '걷는 중' : '쉬는 중');
+    var hp = computeHappiness(v, t);
+    var hpPhrase = hp >= 80 ? '아주 행복해 보입니다' : (hp >= 60 ? '평온합니다' : (hp >= 40 ? '조금 지쳐 보입니다' : '힘들어 보입니다'));
     var html = '<div class="mHead"><div><div class="mTitle">' + escapeHtml(v.name) + '</div>' +
       '<div class="mSub">' + escapeHtml(t ? t.name : '-') + ' · ' + escapeHtml(v.role) + '</div></div>' +
       '<button id="modalClose">✕</button></div><div class="mBody">' +
       row('나이', v.age + '세 (서기 ' + v.born + '년생)') +
       row('종족', t ? t.species : '-') +
       row('상태', status) +
+      row('행복도', hp + '% (' + hpPhrase + ')') +
+      '<div class="bar"><i style="width:' + hp + '%"></i></div>' +
       row('기대 수명', v.lifespan + '세') +
       (v.power ? row('초능력', '<span class="tag">' + escapeHtml(v.power) + '</span>') : '') +
       (t ? row('종족 시대', eraOf(t).name) : '') +
@@ -3067,20 +3147,36 @@
 
   function showBuilding(b) {
     var t = tribeById(b.tribe);
-    var typeName = { center: '중심 건물', house: '집', farm: '밭', workshop: '작업장', monument: '기념물' }[b.type] || '건물';
+    var eraNames = [
+      { center: '불 피우는 자리', house: '움막', farm: '밭', workshop: '작업장', monument: '선돌', shop: '교환의 자리' },
+      { center: '족장의 집', house: '오두막', farm: '농장', workshop: '공방', monument: '신전', shop: '교역소' },
+      { center: '성채', house: '집', farm: '대농장', workshop: '대장간', monument: '성당', shop: '상점' },
+      { center: '궁정', house: '저택', farm: '농업 단지', workshop: '공장', monument: '기념비', shop: '상회' },
+      { center: '시청', house: '아파트', farm: '수직 농장', workshop: '제작소', monument: '탑', shop: '마켓' }
+    ];
+    var eraIdx = t ? clamp(t.era, 0, 4) : 0;
+    var typeName = (eraNames[eraIdx] && eraNames[eraIdx][b.type]) || '건물';
+    var usages = {
+      center: '종족이 모여 소식을 나눕니다.',
+      house: '주민들이 잠들고 가정을 꾸리는 곳입니다.',
+      farm: '곡식을 길러 종족의 식량을 채웁니다.',
+      workshop: '도구와 발명품을 만듭니다.',
+      monument: '종족의 믿음과 자랑을 새긴 곳입니다.',
+      shop: '물건을 사고파는 곳입니다.'
+    };
+    var usageText = usages[b.type] || '마을의 시설입니다.';
     var residents = 0;
     if (b.type === 'house' && t) {
       residents = Math.min(4, Math.ceil(t.pop / Math.max(1, countBuildings(t, 'house'))));
     }
     var html = '<div class="mHead"><div><div class="mTitle">' + typeName + '</div>' +
-      '<div class="mSub">' + escapeHtml(t ? t.name : '-') + ' · 서기 ' + b.year + '년 건립</div></div>' +
+      '<div class="mSub">' + escapeHtml(t ? t.name : '-') + ' · 서기 ' + b.year + '년 건립 (' + eraOf(t || {era:0}).name + ')</div></div>' +
       '<button id="modalClose">✕</button></div><div class="mBody">' +
       row('소유 종족', t ? t.name + ' (' + t.species + ')' : '-') +
       row('건립 연도', '서기 ' + b.year + '년') +
       (b.type === 'house' ? row('거주 인원', residents + '명') : '') +
       (b.type === 'farm' ? row('연간 생산', (1.1 * (1 + (t ? t.era : 0) * 0.55)).toFixed(1) + ' 곡식') : '') +
-      (b.type === 'center' ? row('역할', eraOf(t || { era: 0 }).name + '의 중심') : '') +
-      '<div class="note">' + (t ? escapeHtml(t.name) + J(t.name, '은/는') + ' ' + eraOf(t).name + J(eraOf(t).name, '을/를') + ' 살아가고 있습니다.' : '') + '</div></div>';
+      '<div class="note">' + usageText + '</div></div>';
     openModal(html);
   }
 
@@ -3239,7 +3335,7 @@
         return { id: b.id, tribe: b.tribe, type: b.type, x: +b.x.toFixed(2), z: +b.z.toFixed(2), year: b.year, rot: b.rot };
       });
       var data = {
-        v: 4, seed: world.seed, year: state.year, speed: state.speed, weather: state.weather,
+        v: 5, seed: world.seed, year: state.year, speed: state.speed, weather: state.weather,
         blessings: state.blessings, nextEventYear: state.nextEventYear,
         eraAnnounced: state.eraAnnounced, tribes: tribes, villagers: villagers,
         buildings: buildings, chronicle: state.chronicle.slice(-40), seq: seq
@@ -3257,7 +3353,7 @@
     if (!raw) return false;
     var d;
     try { d = JSON.parse(raw); } catch (e) { return false; }
-    if (!d || d.v !== 4 || !d.tribes || !d.tribes.length) return false;
+    if (!d || d.v !== 5 || !d.tribes || d.tribes.length !== 1) return false;
 
     initWorldShape(d.seed || Math.floor(Math.random() * 1e9));
     for (var ti = 0; ti < d.tribes.length; ti++) {
@@ -3320,9 +3416,159 @@
       dummy.updateMatrix();
       bodyMesh.setMatrixAt(i, dummy.matrix);
       headMesh.setMatrixAt(i, dummy.matrix);
+      earMesh.setMatrixAt(i * 2, dummy.matrix);
+      earMesh.setMatrixAt(i * 2 + 1, dummy.matrix);
+      hornMesh.setMatrixAt(i * 2, dummy.matrix);
+      hornMesh.setMatrixAt(i * 2 + 1, dummy.matrix);
+      wingMesh.setMatrixAt(i * 2, dummy.matrix);
+      wingMesh.setMatrixAt(i * 2 + 1, dummy.matrix);
+      beardMesh.setMatrixAt(i, dummy.matrix);
+      visorMesh.setMatrixAt(i, dummy.matrix);
+      tailMesh.setMatrixAt(i, dummy.matrix);
+      orbMesh.setMatrixAt(i, dummy.matrix);
     }
     bodyMesh.instanceMatrix.needsUpdate = true;
     headMesh.instanceMatrix.needsUpdate = true;
+    earMesh.instanceMatrix.needsUpdate = true;
+    hornMesh.instanceMatrix.needsUpdate = true;
+    wingMesh.instanceMatrix.needsUpdate = true;
+    beardMesh.instanceMatrix.needsUpdate = true;
+    visorMesh.instanceMatrix.needsUpdate = true;
+    tailMesh.instanceMatrix.needsUpdate = true;
+    orbMesh.instanceMatrix.needsUpdate = true;
+  }
+
+  /* =====================================================================
+     6. 세계 만들기 (시뮬레이션)
+     ===================================================================== */
+  function initWorldShape(seed) {
+    var rng = mulberry32((seed ^ 0x85ebca6b) >>> 0);
+    world.seed = seed;
+    world.edgePhase = [rng() * 6.28, rng() * 6.28, rng() * 6.28];
+    world.exitAng = 0.98 + (rng() - 0.5) * 0.2;
+    var ca = world.exitAng + 2.55 + (rng() - 0.5) * 0.25;
+    world.castleAng = ca;
+    var cer = edgeRadiusAt(ca);
+    world.castle = { x: Math.cos(ca) * cer * 0.60, z: Math.sin(ca) * cer * 0.60 };
+    buildRiver();
+  }
+
+  function newState() {
+    return {
+      year: 1, speed: 1, weather: '맑음',
+      tribes: [], villagers: [], buildings: [], chronicle: [],
+      blessings: {}, nextEventYear: 5, eraAnnounced: [true, false, false, false, false],
+      leaderSeq: 0
+    };
+  }
+
+  function spreadPoints(count, rng) {
+    var pts = [];
+    for (var need = 16; need > 5; need -= 3) {
+      pts = [];
+      for (var a = 0; a < 1400 && pts.length < count; a++) {
+        var ang = rng() * 6.283;
+        var rf = 0.2 + rng() * 0.6;
+        var er = edgeRadiusAt(ang);
+        var x = Math.cos(ang) * er * rf;
+        var z = Math.sin(ang) * er * rf;
+        if (!isLand(x, z)) continue;
+        if (riverDist(x, z).d < 5.2) continue;
+        if (nearDecor(x, z, 4.2)) continue;
+        var ok = true;
+        for (var b = 0; b < pts.length; b++) {
+          var dx = pts[b].x - x, dz = pts[b].z - z;
+          if (Math.sqrt(dx * dx + dz * dz) < need) { ok = false; break; }
+        }
+        if (ok) pts.push({ x: x, z: z });
+      }
+      if (pts.length >= count) return pts;
+    }
+    while (pts.length < count) pts.push({ x: (rng() - 0.5) * 10, z: (rng() - 0.5) * 10 });
+    return pts;
+  }
+
+  function uniqueTribeName(used) {
+    for (var i = 0; i < 200; i++) {
+      var n = pick(TRIBE_A) + pick(TRIBE_B);
+      if (!used[n]) { used[n] = 1; return n; }
+    }
+    return '무명족' + Object.keys(used).length;
+  }
+
+
+  function roleFor(tribe, age) {
+    if (age < 15) return '아이';
+    var list = ROLES[clamp(tribe.era, 0, 4)];
+    return pick(list);
+  }
+
+  function freeSlot() {
+    for (var i = 0; i < state.villagers.length; i++) {
+      if (!state.villagers[i].alive) return i;
+    }
+    return state.villagers.length < MAXV ? state.villagers.length : -1;
+  }
+
+  function tribeById(id) {
+    for (var i = 0; i < state.tribes.length; i++) if (state.tribes[i].id === id) return state.tribes[i];
+    return null;
+  }
+
+  function spawnVillager(tribe, opts) {
+    var slot = freeSlot();
+    if (slot < 0) return null;
+    var age = opts && opts.age != null ? opts.age : randInt(17, 34);
+    var v = {
+      id: 'V' + (++seq.v), name: pick(PEOPLE), tribe: tribe.id, slot: slot,
+      role: roleFor(tribe, age), age: age, born: state.year - age,
+      x: tribe.x, z: tribe.z, tx: tribe.x, tz: tribe.z, dir: 0,
+      phase: Math.random() * 6.28, wait: 0,
+      power: Math.random() < 0.07 ? pick(POWERS) : null,
+      alive: true, lifespan: 44 + randInt(0, 32) + tribe.era * 4
+    };
+    var angle = Math.random() * 6.28, dist = 1 + Math.random() * 3.2;
+    for (var t = 0; t < 8; t++) {
+      var x = tribe.x + Math.cos(angle) * dist;
+      var z = tribe.z + Math.sin(angle) * dist;
+      if (isLand(x, z) && riverDist(x, z).d > 1.8) { v.x = x; v.z = z; break; }
+      angle += 0.9;
+      dist = 1 + Math.random() * 3.2;
+    }
+    v.tx = v.x; v.tz = v.z;
+    state.villagers[slot] = v;
+    tintVillager(v, tribe);
+    return v;
+  }
+
+
+  function makeTribes(seed) {
+    var rng = mulberry32((seed ^ 0x9e3779b9) >>> 0);
+    var pts = spreadPoints(1, rng);
+    var totalWeight = 0;
+    for (var i = 0; i < SPECIES.length; i++) totalWeight += SPECIES[i].weight;
+    var rVal = rng() * totalWeight;
+    var curW = 0, chosenSp = SPECIES[0];
+    for (var j = 0; j < SPECIES.length; j++) {
+      curW += SPECIES[j].weight;
+      if (rVal <= curW) { chosenSp = SPECIES[j]; break; }
+    }
+    var colors = shuffle(PALETTE.slice());
+    var used = {};
+    var traits = {};
+    for (var ti = 0; ti < TRAITS.length; ti++) {
+      var key = TRAITS[ti];
+      traits[key] = clamp(1 + Math.floor(rng() * 5) + (chosenSp.bonus[key] || 0), 1, 7);
+    }
+    var tribe = {
+      id: 'T0', name: uniqueTribeName(used), species: chosenSp.name, note: chosenSp.note,
+      color: colors[0], traits: traits, power: pick(POWERS),
+      food: 26, tech: 0, era: 0, pop: 0,
+      atWar: null, warUntil: 0,
+      x: pts[0].x, z: pts[0].z, radius: 5.5,
+      leaderName: null, alive: true
+    };
+    state.tribes.push(tribe);
   }
 
   function bootWorld(seed) {
@@ -3343,20 +3589,15 @@
     updateCamera(true);
 
     makeTribes(seed);
-    for (var t = 0; t < state.tribes.length; t++) {
-      var tribe = state.tribes[t];
-      for (var n = 0; n < 6; n++) spawnVillager(tribe, { age: randInt(17, 34) });
-      var lead = randomVillager(tribe);
-      if (lead) { tribe.leaderName = lead.name; lead.notable = true; }
-    }
+    var tr = state.tribes[0];
+    for (var n = 0; n < 6; n++) spawnVillager(tr, { age: randInt(17, 34) });
+    var lead = randomVillager(tr);
+    if (lead) { tr.leaderName = lead.name; lead.notable = true; }
+    
     countPops();
-    for (var b = 0; b < state.tribes.length; b++) ensureBuildings(state.tribes[b]);
+    ensureBuildings(tr);
 
-    log('하늘섬에 세계가 시작되었습니다. 네 종족이 각자의 땅에서 눈을 떴습니다.', '시대');
-    for (var k = 0; k < state.tribes.length; k++) {
-      var tr = state.tribes[k];
-      log(tr.name + J(tr.name, '이/가') + ' ' + tr.species + '의 무리로 처음 불을 피웠습니다.', '일반');
-    }
+    log('하늘섬에 세계가 시작되었습니다. ' + tr.name + J(tr.name, '이/가') + ' ' + tr.species + '의 무리로 깨어났습니다.', '시대');
     renderFeed();
     updateHud();
   }
