@@ -51,6 +51,12 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODELS: "gemini-4-hydrogen,gemini-3.8-flash,gemini-3.5-flash-lite"
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+          AI_FALLBACK_BASE_URL: ${{ secrets.AI_FALLBACK_BASE_URL }}
+          AI_FALLBACK_API_KEY: ${{ secrets.AI_FALLBACK_API_KEY }}
+          AI_FALLBACK_MODELS: ${{ secrets.AI_FALLBACK_MODELS }}
           DISPATCH_ISSUE: ${{ inputs.issue_number }}
           DISPATCH_BUILD_ONLY: ${{ inputs.build_only }}
         run: bash scripts/ci.sh
