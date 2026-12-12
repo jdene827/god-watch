@@ -25,7 +25,7 @@ import androidx.webkit.WebViewAssetLoader
 /**
  * 신 관전 (God Watch) — 전체 화면 WebView 한 장.
  *
- * 이번 브랜치는 `assets/www/visual-prototype.html` (독립 디오라마 미리보기) 을 띄우고,
+ * 이번 브랜치는 `assets/www/kingdom-world.html` (독립 디오라마 미리보기) 을 띄우고,
  * 이 액티비티는 그것을 화면 가득 띄우고 뒤로가기·몰입형 전체화면·저장 호출만 맡습니다.
  *
  * 0.1.1 — 실행 즉시 종료되던 문제 대응:
@@ -358,7 +358,7 @@ class MainActivity : Activity() {
     private companion object {
         const val TAG = "GodWatch"
         const val DOMAIN = "appassets.androidplatform.net"
-        const val PAGE_URL = "https://$DOMAIN/assets/www/visual-prototype.html"
+        const val PAGE_URL = "https://$DOMAIN/assets/www/kingdom-world.html"
         const val CRASH_FILE = "last_crash.txt"
         val BG_COLOR: Int = Color.parseColor("#070B14")
     }
