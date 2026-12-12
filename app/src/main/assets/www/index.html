@@ -428,7 +428,7 @@
   var bodyMesh, headMesh, MAXV = CFG.maxVillagers;
   var dummy, raycaster, pointerNDC = { x: 0, y: 0 };
   var rainPoints, snowPoints, cloudGroup;
-  var cam = { yaw: 0.72, pitch: 0.58, dist: 54 };
+  var cam = { yaw: 0.72, pitch: 0.82, dist: 82 };
   var clock = { last: 0 };
   var SKY = { '맑음': 0x7cb8e8, '비': 0x4e6178, '눈': 0xb4c6d8, '번개': 0x222938 };
   var GEO = {}, MAT = {};
@@ -473,15 +473,15 @@
 
     scene = new THREE.Scene();
     scene.background = new THREE.Color(SKY['맑음']);
-    scene.fog = new THREE.FogExp2(SKY['맑음'], 0.0075);
+    scene.fog = new THREE.FogExp2(SKY['맑음'], 0.0058);
 
-    camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.5, 450);
+    camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 0.5, 450);
 
     hemiLight = new THREE.HemisphereLight(0xeef6ff, 0x362c22, 0.88);
     scene.add(hemiLight);
 
     dirLight = new THREE.DirectionalLight(0xfff5e0, 1.35);
-    dirLight.position.set(35, 65, 25);
+    dirLight.position.set(-42, 78, 32);
     scene.add(dirLight);
 
     worldGroup = new THREE.Group();
@@ -661,7 +661,7 @@
   /* ---------- 판타지 미니어처 숲 및 바위 ---------- */
   function buildNature() {
     var N = world.N, c = CFG.cell, half = (N - 1) * c / 2;
-    var trees = [], rocks = [];
+    var trees = [], rocks = [], clearings = [];
     for (var j = 2; j < N - 2; j++) {
       for (var i = 2; i < N - 2; i++) {
         var h = world.hs[j * N + i];
@@ -669,57 +669,92 @@
         var r1 = hash2(i, j, 3);
         var x = i * c - half + (r1 - 0.5) * c * 0.75;
         var z = j * c - half + (hash2(i, j, 5) - 0.5) * c * 0.75;
-        if (h > 0.25 && h < 1.8 && forest > 0.52 && r1 > 0.42) trees.push([x, z, h]);
-        else if (h > 1.35 && h < 3.2 && r1 > 0.92) rocks.push([x, z, h]);
+        if (h > 0.28 && h < 1.9 && forest > 0.50 && r1 > 0.36) trees.push([x, z, h]);
+        else if (h > 1.25 && h < 3.5 && r1 > 0.88) rocks.push([x, z, h]);
+        else if (h > 0.22 && h < 0.75 && r1 > 0.965) clearings.push([x, z, h]);
       }
     }
     world.trees = trees;
-    var tCount = Math.min(trees.length, 440);
-    var trunk = new THREE.InstancedMesh(cylG(0.07, 0.12, 0.58, 7), mat(0x65452f), tCount);
-    var crownA = new THREE.InstancedMesh(sphG(0.48, 10, 8), mat(0xffffff), tCount);
-    var crownB = new THREE.InstancedMesh(sphG(0.34, 9, 7), mat(0xffffff), tCount);
-    trunk.instanceMatrix.setUsage(THREE.StaticDrawUsage);
-    for (var t = 0; t < tCount; t++) {
-      var tr = trees[t];
-      var s = 0.72 + hash2(t, 3, 11) * 0.72;
-      var yaw = hash2(t, 9, 13) * 6.28;
-      var green = new THREE.Color().setHSL(0.27 + hash2(t, 7, 17) * 0.09, 0.52, 0.31 + hash2(t, 2, 19) * 0.13);
-      dummy.position.set(tr[0], tr[2] + 0.29 * s, tr[1]);
-      dummy.rotation.set(0, yaw, 0);
-      dummy.scale.set(s, s, s);
-      dummy.updateMatrix();
-      trunk.setMatrixAt(t, dummy.matrix);
-      dummy.position.set(tr[0], tr[2] + 0.86 * s, tr[1]);
-      dummy.rotation.set(0, yaw, 0);
-      dummy.scale.set(0.83 * s, 0.78 * s, 0.83 * s);
-      dummy.updateMatrix();
-      crownA.setMatrixAt(t, dummy.matrix);
-      crownA.setColorAt(t, green);
-      dummy.position.set(tr[0] + Math.cos(yaw) * 0.22 * s, tr[2] + 1.08 * s, tr[1] + Math.sin(yaw) * 0.22 * s);
-      dummy.scale.set(0.58 * s, 0.58 * s, 0.58 * s);
-      dummy.updateMatrix();
-      crownB.setMatrixAt(t, dummy.matrix);
-      crownB.setColorAt(t, green.clone().offsetHSL(0.015, 0.02, 0.035));
+    var tCount = Math.min(trees.length, 520);
+    if (tCount) {
+      var trunk = new THREE.InstancedMesh(cylG(0.075, 0.15, 0.82, 8), mat(0x765039), tCount);
+      var crownA = new THREE.InstancedMesh(sphG(0.58, 12, 10), mat(0xffffff), tCount);
+      var crownB = new THREE.InstancedMesh(sphG(0.43, 11, 9), mat(0xffffff), tCount);
+      var crownC = new THREE.InstancedMesh(sphG(0.34, 10, 8), mat(0xffffff), tCount);
+      var root = new THREE.InstancedMesh(sphG(0.22, 8, 6), mat(0x806047), tCount);
+      for (var t = 0; t < tCount; t++) {
+        var tr = trees[t];
+        var s = 0.82 + hash2(t, 3, 11) * 0.86;
+        var yaw = hash2(t, 9, 13) * 6.28;
+        var hue = 0.245 + hash2(t, 7, 17) * 0.105;
+        var green = new THREE.Color().setHSL(hue, 0.48 + hash2(t, 2, 19) * 0.12, 0.31 + hash2(t, 5, 21) * 0.12);
+        dummy.position.set(tr[0], tr[2] + 0.36 * s, tr[1]);
+        dummy.rotation.set(0, yaw, 0);
+        dummy.scale.set(0.92 * s, 0.92 * s, 0.92 * s);
+        dummy.updateMatrix(); trunk.setMatrixAt(t, dummy.matrix);
+        dummy.position.set(tr[0], tr[2] + 1.02 * s, tr[1]);
+        dummy.rotation.set(0, yaw, 0);
+        dummy.scale.set(0.86 * s, 0.76 * s, 0.82 * s);
+        dummy.updateMatrix(); crownA.setMatrixAt(t, dummy.matrix); crownA.setColorAt(t, green);
+        dummy.position.set(tr[0] - Math.cos(yaw) * 0.32 * s, tr[2] + 1.25 * s, tr[1] - Math.sin(yaw) * 0.32 * s);
+        dummy.scale.set(0.60 * s, 0.62 * s, 0.62 * s);
+        dummy.updateMatrix(); crownB.setMatrixAt(t, dummy.matrix); crownB.setColorAt(t, green.clone().offsetHSL(0.018, 0.02, 0.065));
+        dummy.position.set(tr[0] + Math.cos(yaw) * 0.34 * s, tr[2] + 1.20 * s, tr[1] + Math.sin(yaw) * 0.34 * s);
+        dummy.scale.set(0.56 * s, 0.58 * s, 0.58 * s);
+        dummy.updateMatrix(); crownC.setMatrixAt(t, dummy.matrix); crownC.setColorAt(t, green.clone().offsetHSL(-0.025, 0.01, -0.035));
+        dummy.position.set(tr[0], tr[2] + 0.07, tr[1]);
+        dummy.scale.set(0.7 * s, 0.34 * s, 0.7 * s);
+        dummy.updateMatrix(); root.setMatrixAt(t, dummy.matrix);
+      }
+      [trunk, crownA, crownB, crownC, root].forEach(function (m) {
+        m.instanceMatrix.setUsage(THREE.StaticDrawUsage);
+        if (m.instanceColor) m.instanceColor.needsUpdate = true;
+        worldGroup.add(m);
+      });
     }
-    if (crownA.instanceColor) crownA.instanceColor.needsUpdate = true;
-    if (crownB.instanceColor) crownB.instanceColor.needsUpdate = true;
-    worldGroup.add(trunk);
-    worldGroup.add(crownA);
-    worldGroup.add(crownB);
 
-    var rCount = Math.min(rocks.length, 110);
-    if (rCount > 0) {
-      var rock = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.38, 0), mat(0x7c786d), rCount);
+    var rCount = Math.min(rocks.length, 150);
+    if (rCount) {
+      var rock = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.52, 1), mat(0x817b70), rCount);
       for (var k = 0; k < rCount; k++) {
-        var rk = rocks[k];
-        var rs = 0.55 + hash2(k, 5, 23) * 1.0;
-        dummy.position.set(rk[0], rk[2] + 0.15 * rs, rk[1]);
-        dummy.rotation.set(hash2(k, 1, 29) * 3, hash2(k, 2, 31) * 6.28, 0);
-        dummy.scale.set(rs, rs * 0.75, rs);
-        dummy.updateMatrix();
-        rock.setMatrixAt(k, dummy.matrix);
+        var rk = rocks[k], rs = 0.55 + hash2(k, 5, 23) * 1.15;
+        dummy.position.set(rk[0], rk[2] + 0.16 * rs, rk[1]);
+        dummy.rotation.set(hash2(k, 1, 29) * 2.4, hash2(k, 2, 31) * 6.28, hash2(k, 4, 33) * 0.5);
+        dummy.scale.set(rs, rs * (0.58 + hash2(k, 8, 37) * 0.35), rs * 0.82);
+        dummy.updateMatrix(); rock.setMatrixAt(k, dummy.matrix);
       }
       worldGroup.add(rock);
+    }
+
+    // 마을 주변의 낮은 관목과 초화 군락으로 빈 평지를 자연스럽게 채운다.
+    var shrubs = [], flowers = [];
+    for (var q = 0; q < clearings.length; q++) {
+      if (q % 2 === 0) shrubs.push(clearings[q]);
+      if (q % 5 === 0) flowers.push(clearings[q]);
+    }
+    var shrubCount = Math.min(shrubs.length, 180);
+    if (shrubCount) {
+      var shrub = new THREE.InstancedMesh(sphG(0.28, 9, 7), mat(0x62864a), shrubCount);
+      for (var u = 0; u < shrubCount; u++) {
+        var sh = shrubs[u], ss = 0.45 + hash2(u, 6, 41) * 0.65;
+        dummy.position.set(sh[0], sh[2] + 0.16 * ss, sh[1]);
+        dummy.scale.set(ss, 0.7 * ss, ss);
+        dummy.rotation.set(0, hash2(u, 2, 43) * 6.28, 0);
+        dummy.updateMatrix(); shrub.setMatrixAt(u, dummy.matrix);
+      }
+      worldGroup.add(shrub);
+    }
+    var flowerCount = Math.min(flowers.length, 90);
+    if (flowerCount) {
+      var flower = new THREE.InstancedMesh(sphG(0.11, 7, 6), mat(0xe9c978), flowerCount);
+      for (var f = 0; f < flowerCount; f++) {
+        var fl = flowers[f];
+        dummy.position.set(fl[0], fl[2] + 0.13, fl[1]);
+        dummy.scale.set(0.72, 0.9, 0.72);
+        dummy.rotation.set(0, hash2(f, 3, 47) * 6.28, 0);
+        dummy.updateMatrix(); flower.setMatrixAt(f, dummy.matrix);
+      }
+      worldGroup.add(flower);
     }
   }
 
@@ -883,71 +918,105 @@
   /* ---------- 판타지 미니어처 건축물 생성 ---------- */
   function makeBuilding(type, era, tribe, b) {
     var g = new THREE.Group();
-    var c = tribe.color;
-    var dark = new THREE.Color(c).multiplyScalar(0.68).getHex();
-    var wood = 0x6e5038, stone = 0x8a929e, roof = dark;
+    var color = tribe.color;
+    var roofColor = new THREE.Color(color).multiplyScalar(0.72).getHex();
+    var stone = 0xb7ad98, timber = 0x765039, trim = 0xe4d2ae;
+    function add(geometry, material, x, y, z, sx, sy, sz, ry) {
+      var mesh = new THREE.Mesh(geometry, material);
+      mesh.position.set(x || 0, y || 0, z || 0);
+      if (sx != null) mesh.scale.set(sx, sy, sz);
+      if (ry) mesh.rotation.y = ry;
+      g.add(mesh);
+      return mesh;
+    }
+    function windowAt(x, y, z, rot) {
+      add(boxG(0.17, 0.24, 0.045), mat(0x493d34), x, y, z, 1, 1, 1, rot || 0);
+      add(boxG(0.105, 0.16, 0.052), basic(0xf7cf78), x, y, z + (rot ? 0 : 0.028), 1, 1, 1, rot || 0);
+    }
+    function roofTier(radius, height, y, segments) {
+      add(coneG(radius, height, segments || 8), mat(roofColor), 0, y, 0);
+      add(cylG(radius * 0.98, radius * 0.98, 0.09, segments || 8), mat(0x493b32), 0, y - height * 0.47, 0);
+    }
 
     if (type === 'center') {
+      // 중심 건물은 시대가 바뀌어도 마을의 랜드마크가 되도록 층층이 쌓인 실루엣으로 구성.
+      add(cylG(1.15, 1.32, 0.30, 12), mat(0x756c60), 0, 0.15, 0);
+      add(cylG(0.96, 1.08, 0.16, 12), mat(trim), 0, 0.36, 0);
       if (era === 0) {
-        // 원시 신전/캠프
-        g.add(place(new THREE.Mesh(cylG(0.6, 0.75, 0.25, 6), mat(0x5c422c)), 0, 0.12, 0));
-        g.add(place(new THREE.Mesh(coneG(0.35, 0.8, 5), basic(0xff9933)), 0, 0.65, 0));
-        g.add(place(new THREE.Mesh(sphG(0.18, 6, 6), basic(0xffdb7d)), 0, 0.92, 0));
+        add(cylG(0.72, 0.84, 0.78, 10), mat(timber), 0, 0.78, 0);
+        roofTier(1.0, 0.72, 1.48, 9);
+        add(sphG(0.18, 12, 10), basic(0xffd57a), 0, 1.92, 0);
       } else if (era === 1) {
-        // 고대 신전/회관
-        g.add(place(new THREE.Mesh(boxG(1.6, 0.18, 1.2), mat(stone)), 0, 0.09, 0));
-        for (var i = 0; i < 4; i++) {
-          var px = (i % 2 === 0 ? -0.58 : 0.58), pz = (i < 2 ? -0.4 : 0.4);
-          g.add(place(new THREE.Mesh(cylG(0.08, 0.09, 0.95, 6), mat(0xc5bcaf)), px, 0.62, pz));
+        add(cylG(0.88, 1.0, 0.92, 12), mat(stone), 0, 0.88, 0);
+        add(cylG(0.94, 0.94, 0.12, 12), mat(trim), 0, 1.39, 0);
+        roofTier(1.02, 0.78, 1.82, 10);
+        for (var p = 0; p < 6; p++) {
+          var a = p * Math.PI / 3;
+          add(cylG(0.075, 0.09, 0.9, 8), mat(trim), Math.cos(a) * 0.82, 0.84, Math.sin(a) * 0.82);
         }
-        g.add(place(new THREE.Mesh(boxG(1.5, 0.22, 1.1), mat(roof)), 0, 1.18, 0));
-        g.add(place(new THREE.Mesh(coneG(0.48, 0.55, 4), mat(roof)), 0, 1.55, 0));
-      } else if (era === 2) {
-        // 중세 성채
-        g.add(place(new THREE.Mesh(cylG(0.88, 0.96, 1.2, 10), mat(0x999288)), 0, 0.6, 0));
-        g.add(place(new THREE.Mesh(cylG(0.32, 0.36, 2.0, 6), mat(0xa8a096)), -0.82, 1.0, -0.55));
-        g.add(place(new THREE.Mesh(cylG(0.32, 0.36, 2.0, 6), mat(0xa8a096)), 0.82, 1.0, -0.55));
-        g.add(place(new THREE.Mesh(coneG(0.44, 0.75, 6), mat(roof)), -0.82, 2.32, -0.55));
-        g.add(place(new THREE.Mesh(coneG(0.44, 0.75, 6), mat(roof)), 0.82, 2.32, -0.55));
-        g.add(place(new THREE.Mesh(boxG(0.36, 0.24, 0.03), basic(c)), 0.2, 2.8, 0));
-      } else if (era === 3) {
-        // 근대 관공서/타워
-        g.add(place(new THREE.Mesh(cylG(0.9, 1.0, 1.4, 10), mat(0xa69580)), 0, 0.7, 0));
-        g.add(place(new THREE.Mesh(cylG(0.34, 0.42, 1.0, 9), mat(0xbeaf9b)), 0, 1.9, 0));
-        g.add(place(new THREE.Mesh(cylG(0.18, 0.18, 0.06, 10), basic(0xfff1b8)), 0, 2.55, 0));
-        g.add(place(new THREE.Mesh(coneG(0.38, 0.55, 4), mat(0x594a3c)), 0, 2.85, 0));
+        add(sphG(0.14, 12, 10), basic(0xffdf91), 0, 2.27, 0);
       } else {
-        // 미래 궤도 타워
-        g.add(place(new THREE.Mesh(cylG(0.45, 0.78, 2.8, 8), mat(0x8bcfff, 0.92)), 0, 1.4, 0));
-        g.add(place(new THREE.Mesh(cylG(0.55, 0.55, 0.08, 12), basic(0x70c4ff, 0.85)), 0, 2.25, 0));
-        g.add(place(new THREE.Mesh(sphG(0.38, 10, 8), basic(0xd4f0ff, 0.9)), 0, 3.3, 0));
+        add(cylG(1.02, 1.15, 1.18, 14), mat(stone), 0, 0.92, 0);
+        add(cylG(1.08, 1.08, 0.13, 14), mat(trim), 0, 1.55, 0);
+        roofTier(1.12, 0.86, 2.02, 12);
+        for (var t = 0; t < 4; t++) {
+          var ang = t * Math.PI / 2 + Math.PI / 4, tx = Math.cos(ang) * 0.92, tz = Math.sin(ang) * 0.92;
+          add(cylG(0.23, 0.28, 1.55, 10), mat(0xc4bba8), tx, 1.15, tz);
+          add(coneG(0.34, 0.64, 8), mat(roofColor), tx, 2.23, tz);
+          add(sphG(0.07, 8, 6), basic(0xffd889), tx, 2.58, tz);
+        }
+        add(cylG(0.32, 0.42, 1.1, 12), mat(0x9b8b78), 0, 2.34, 0);
+        roofTier(0.48, 0.68, 3.18, 10);
+        add(sphG(0.16, 12, 10), basic(0xffdf91), 0, 3.62, 0);
       }
+      // 전면 아치형 입구와 밝은 창문
+      add(boxG(0.34, 0.55, 0.07), mat(0x49372c), 0, 0.55, 0.94);
+      add(boxG(0.20, 0.39, 0.075), mat(0xb47a48), 0, 0.52, 0.985);
+      windowAt(-0.58, 0.92, 0.84, 0);
+      windowAt(0.58, 0.92, 0.84, 0);
     } else if (type === 'house') {
+      add(cylG(0.56, 0.66, 0.16, 12), mat(0x82745f), 0, 0.08, 0);
       if (era <= 1) {
-        g.add(place(new THREE.Mesh(cylG(0.45, 0.52, 0.46, 6), mat(wood)), 0, 0.23, 0));
-        g.add(place(new THREE.Mesh(coneG(0.58, 0.42, 6), mat(roof)), 0, 0.65, 0));
+        add(cylG(0.48, 0.55, 0.68, 10), mat(0xc5a77d), 0, 0.49, 0);
+        roofTier(0.72, 0.68, 1.05, 10);
+        add(cylG(0.08, 0.08, 0.36, 8), mat(0x5a4a3c), 0.25, 1.25, -0.1);
       } else if (era === 2) {
-        g.add(place(new THREE.Mesh(cylG(0.43, 0.48, 0.56, 10), mat(0xb8a78a)), 0, 0.28, 0));
-        g.add(place(new THREE.Mesh(coneG(0.55, 0.48, 8), mat(roof)), 0, 0.76, 0));
-      } else if (era === 3) {
-        g.add(place(new THREE.Mesh(cylG(0.42, 0.46, 0.68, 10), mat(0x9e6d56)), 0, 0.34, 0));
-        g.add(place(new THREE.Mesh(coneG(0.52, 0.28, 8), mat(0x4d4a46)), 0, 0.78, 0));
+        add(cylG(0.51, 0.58, 0.76, 12), mat(0xd1c2a7), 0, 0.54, 0);
+        add(cylG(0.58, 0.58, 0.10, 12), mat(trim), 0, 0.94, 0);
+        roofTier(0.78, 0.66, 1.30, 10);
       } else {
-        g.add(place(new THREE.Mesh(cylG(0.32, 0.36, 0.65, 8), mat(0xbbe0ff, 0.92)), 0, 0.32, 0));
-        g.add(place(new THREE.Mesh(sphG(0.32, 8, 6), mat(0x9ed0ff, 0.9)), 0, 0.72, 0));
+        add(cylG(0.53, 0.59, 0.84, 12), mat(era === 3 ? 0xb98263 : 0xa8c8d3), 0, 0.58, 0);
+        roofTier(0.74, 0.42, 1.17, 10);
+        add(cylG(0.09, 0.09, 0.38, 8), mat(0x665448), 0.28, 1.42, -0.12);
       }
+      add(boxG(0.22, 0.40, 0.06), mat(0x5a4030), 0, 0.28, 0.54);
+      windowAt(-0.32, 0.62, 0.43, 0);
+      windowAt(0.32, 0.62, 0.43, 0);
+      add(sphG(0.075, 8, 6), basic(0xffd68b), 0, 0.82, 0.58);
     } else if (type === 'farm') {
-      g.add(place(new THREE.Mesh(boxG(1.2, 0.08, 1.2), mat(0x5c4228)), 0, 0.04, 0));
-      for (var r = 0; r < 3; r++) {
-        g.add(place(new THREE.Mesh(boxG(1.05, 0.14, 0.16), mat(r === 1 ? 0x8fc950 : 0x7ab542)), 0, 0.12, (r - 1) * 0.34));
+      add(boxG(1.45, 0.10, 1.32), mat(0x87633d), 0, 0.05, 0);
+      for (var r = 0; r < 4; r++) {
+        var rz = (r - 1.5) * 0.29;
+        add(boxG(1.28, 0.08, 0.22), mat(0x6e5838), 0, 0.14, rz);
+        for (var crop = 0; crop < 5; crop++) {
+          var cx = (crop - 2) * 0.22;
+          add(sphG(0.075, 7, 6), mat(0x8eaf4f), cx, 0.27 + (crop % 2) * 0.035, rz);
+        }
       }
+      add(boxG(0.18, 0.48, 0.18), mat(0x765039), -0.72, 0.26, -0.56);
+      add(coneG(0.34, 0.42, 6), mat(0x9a7748), -0.72, 0.66, -0.56);
     } else if (type === 'workshop') {
-      g.add(place(new THREE.Mesh(boxG(0.75, 0.48, 0.65), mat(era >= 3 ? 0x7a7872 : 0x8a6a42)), 0, 0.24, 0));
-      g.add(place(new THREE.Mesh(cylG(0.1, 0.12, 0.62, 6), mat(0x66554c)), 0.24, 0.64, -0.18));
-      g.add(place(new THREE.Mesh(boxG(0.8, 0.08, 0.7), mat(roof)), 0, 0.52, 0));
+      add(cylG(0.48, 0.58, 0.72, 10), mat(0x9a7957), 0, 0.40, 0);
+      roofTier(0.68, 0.48, 0.92, 8);
+      add(cylG(0.12, 0.15, 0.82, 8), mat(0x62584d), 0.30, 0.92, -0.18);
+      add(sphG(0.16, 9, 7), basic(0xff9c4c), 0.30, 0.35, 0.28);
+      add(boxG(0.46, 0.10, 0.34), mat(0x5e4634), 0, 0.18, 0.60);
     } else if (type === 'monument') {
-      g.add(place(new THREE.Mesh(boxG(0.55, 1.6, 0.55), mat(0xbbb4a2)), 0, 0.8, 0));
-      g.add(place(new THREE.Mesh(sphG(0.28, 8, 6), basic(0xffdb7d)), 0, 1.72, 0));
+      add(cylG(0.72, 0.86, 0.20, 12), mat(0x81796e), 0, 0.10, 0);
+      add(cylG(0.42, 0.50, 1.45, 10), mat(0xc5bda9), 0, 0.92, 0);
+      add(cylG(0.56, 0.56, 0.12, 10), mat(0x9d8d74), 0, 1.66, 0);
+      add(sphG(0.30, 14, 12), basic(0xffd477), 0, 1.98, 0);
+      add(sphG(0.43, 12, 10), basic(0xffd477, 0.14), 0, 1.98, 0);
     }
 
     g.position.set(b.x, heightAt(b.x, b.z) - 0.04, b.z);
@@ -958,6 +1027,7 @@
     });
     return g;
   }
+
   function place(mesh, x, y, z) { mesh.position.set(x, y, z); return mesh; }
 
   function findSpot(tribe, minDist, maxR) {
