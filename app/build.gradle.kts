@@ -22,8 +22,8 @@ android {
         applicationId = "com.jdene.godwatch"
         minSdk = 24
         targetSdk = 35
-        versionCode = 5
-        versionName = "0.1.4"
+        versionCode = 6
+        versionName = "0.1.5"
 
         vectorDrawables { useSupportLibrary = true }
     }
