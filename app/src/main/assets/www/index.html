@@ -1323,6 +1323,70 @@
     g.add(baseMesh);
     g.add(meshOf(cylG(8.0, 8.0, 0.22, 12), mat(0x8bc25c, 1, 'grass'), 0, 0.85, 0));
 
+    // 1. Stone skirt (기단 스커트)
+    var skirtSegs = 32;
+    var skirtPos = [], skirtUv = [], skirtCol = [];
+    var skirtMat = matDS(0xcdb494, 1, 'stone');
+    var topR = 9.55, topY = 0.78;
+    var botR = 9.9;
+    var colorStone = new THREE.Color(0xcdb494);
+    var skirtVertsTop = [], skirtVertsBot = [];
+    for (var i = 0; i <= skirtSegs; i++) {
+      var th = (i / skirtSegs) * Math.PI * 2;
+      var wx = c.x + Math.cos(th) * botR;
+      var wz = c.z + Math.sin(th) * botR;
+      var terrY = getTerrainY(wx, wz);
+      var localBotY = terrY - g.position.y - 0.15;
+      if (localBotY > topY - 0.25) localBotY = topY - 0.25;
+      skirtVertsTop.push([Math.cos(th) * topR, topY, Math.sin(th) * topR]);
+      skirtVertsBot.push([Math.cos(th) * botR, localBotY, Math.sin(th) * botR]);
+    }
+    for (var i = 0; i < skirtSegs; i++) {
+      var a = skirtVertsTop[i], b = skirtVertsTop[i+1];
+      var d = skirtVertsBot[i], e = skirtVertsBot[i+1];
+      pushTriWithUV(skirtPos, skirtCol, skirtUv, a[0], a[1], a[2], d[0], d[1], d[2], b[0], b[1], b[2], colorStone, [i/skirtSegs, 1], [i/skirtSegs, 0], [(i+1)/skirtSegs, 1]);
+      pushTriWithUV(skirtPos, skirtCol, skirtUv, b[0], b[1], b[2], d[0], d[1], d[2], e[0], e[1], e[2], colorStone, [(i+1)/skirtSegs, 1], [i/skirtSegs, 0], [(i+1)/skirtSegs, 0]);
+    }
+    var skirtGeo = new THREE.BufferGeometry();
+    skirtGeo.setAttribute('position', new THREE.Float32BufferAttribute(skirtPos, 3));
+    skirtGeo.setAttribute('color', new THREE.Float32BufferAttribute(skirtCol, 3));
+    skirtGeo.setAttribute('uv', new THREE.Float32BufferAttribute(skirtUv, 2));
+    skirtGeo.computeVertexNormals();
+    var skirtMesh = new THREE.Mesh(skirtGeo, skirtMat);
+    skirtMesh.castShadow = false;
+    skirtMesh.receiveShadow = true;
+    g.add(skirtMesh);
+
+    // 2. Widener stepping stone ring (디딤돌 링)
+    var stepPos = [], stepCol = [], stepUv = [];
+    var topR2 = 10.35, topY2 = -0.12, botR2 = 10.7;
+    var stepVertsTop = [], stepVertsBot = [];
+    for (var i = 0; i <= skirtSegs; i++) {
+      var th = (i / skirtSegs) * Math.PI * 2;
+      var wx = c.x + Math.cos(th) * botR2;
+      var wz = c.z + Math.sin(th) * botR2;
+      var terrY = getTerrainY(wx, wz);
+      var localBotY = terrY - g.position.y - 0.2;
+      if (localBotY > topY2 - 0.2) localBotY = topY2 - 0.2;
+      stepVertsTop.push([Math.cos(th) * topR2, topY2, Math.sin(th) * topR2]);
+      stepVertsBot.push([Math.cos(th) * botR2, localBotY, Math.sin(th) * botR2]);
+    }
+    for (var i = 0; i < skirtSegs; i++) {
+      var a = stepVertsTop[i], b = stepVertsTop[i+1];
+      var d = stepVertsBot[i], e = stepVertsBot[i+1];
+      pushTriWithUV(stepPos, stepCol, stepUv, a[0], a[1], a[2], d[0], d[1], d[2], b[0], b[1], b[2], colorStone, [i/skirtSegs, 1], [i/skirtSegs, 0], [(i+1)/skirtSegs, 1]);
+      pushTriWithUV(stepPos, stepCol, stepUv, b[0], b[1], b[2], d[0], d[1], d[2], e[0], e[1], e[2], colorStone, [(i+1)/skirtSegs, 1], [i/skirtSegs, 0], [(i+1)/skirtSegs, 0]);
+    }
+    var stepGeo = new THREE.BufferGeometry();
+    stepGeo.setAttribute('position', new THREE.Float32BufferAttribute(stepPos, 3));
+    stepGeo.setAttribute('color', new THREE.Float32BufferAttribute(stepCol, 3));
+    stepGeo.setAttribute('uv', new THREE.Float32BufferAttribute(stepUv, 2));
+    stepGeo.computeVertexNormals();
+    var stepMesh = new THREE.Mesh(stepGeo, skirtMat);
+    stepMesh.castShadow = false;
+    stepMesh.receiveShadow = true;
+    g.add(stepMesh);
+
     var half = 6.6, wallH = 2.5, wallT = 0.65, side = half * 2 + wallT;
     var walls = [
       [0, 2.1, -half, side, wallH, wallT, 0],
@@ -1369,6 +1433,22 @@
 
     g.add(meshOf(boxG(1.7, 1.9, 0.25), wood, 0, 1.55, half + 0.06));
     g.add(meshOf(coneG(1.2, 0.9, 4), purple, 0, 2.75, half + 0.1));
+
+    // 3. Castle gate steps 3 tiers
+    var stepMat = mat(0xd8c3a2, 1, 'stone');
+    var stepWidth = 2.2, stepDepth = 0.42, stepHeight = 0.22;
+    var baseZ = half + 0.1;
+    for (var st = 0; st < 3; st++) {
+      var sz = baseZ + st * stepDepth;
+      var localCenter = new THREE.Vector3(0, 0, sz);
+      var worldCenter = localCenter.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), g.rotation.y).add(g.position);
+      var terrY = getTerrainY(worldCenter.x, worldCenter.z);
+      var localY = (terrY - g.position.y) + st * stepHeight - 0.05;
+      var sBox = meshOf(boxG(stepWidth, stepHeight, stepDepth), stepMat, 0, localY + stepHeight / 2, sz);
+      sBox.castShadow = false;
+      sBox.receiveShadow = true;
+      g.add(sBox);
+    }
 
     var winSpecs = [
       [-1.2, 3.0, 2.36, 0.42, 0.8, 0.12, 0],
@@ -1490,9 +1570,14 @@
   }
 
   function buildCottage(x, z, rot, roofColor, s) {
-    var y = getTerrainY(x, z);
     var g = new THREE.Group();
-    g.position.set(x, y - 0.12, z);
+    var hw = 0.55, hd = 0.55;
+    var cosr = Math.cos(rot), sinr = Math.sin(rot);
+    function cornerH(lx, lz) {
+      return getTerrainY(x + (lx * cosr - lz * sinr), z + (lx * sinr + lz * cosr));
+    }
+    var minY = Math.min(cornerH(-hw, -hd), cornerH(hw, -hd), cornerH(-hw, hd), cornerH(hw, hd));
+    g.position.set(x, minY - 0.12, z);
     g.rotation.y = rot;
     g.scale.setScalar(s || 1);
     addBlobShadow(g, 1.9, 1.65, 0.04);
@@ -1519,9 +1604,14 @@
   }
 
   function buildField(x, z, rot, w, d) {
-    var y = getTerrainY(x, z);
+    var hw = w / 2, hd = d / 2;
+    var cosr = Math.cos(rot), sinr = Math.sin(rot);
+    function cornerH(lx, lz) {
+      return getTerrainY(x + (lx * cosr - lz * sinr), z + (lx * sinr + lz * cosr));
+    }
+    var minY = Math.min(cornerH(-hw, -hd), cornerH(hw, -hd), cornerH(-hw, hd), cornerH(hw, hd));
     var g = new THREE.Group();
-    g.position.set(x, y, z);
+    g.position.set(x, minY, z);
     g.rotation.y = rot;
     world.decor.push({ x: x, z: z, r: Math.max(w, d) * 0.8 });
     addBlobShadow(g, w * 0.62, d * 0.62, 0.02);
@@ -1560,15 +1650,21 @@
 
   function buildSheepPen() {
     var sp = polarSpot(-2.05, 0.52);
-    var y = getTerrainY(sp.x, sp.z);
+    var W = 8.0, D = 6.0;
+    var hw = W / 2, hd = D / 2;
+    var rot = world.exitAng + 0.4;
+    var cosr = Math.cos(rot), sinr = Math.sin(rot);
+    function cornerH(lx, lz) {
+      return getTerrainY(sp.x + (lx * cosr - lz * sinr), sp.z + (lx * sinr + lz * cosr));
+    }
+    var minY = Math.min(cornerH(-hw, -hd), cornerH(hw, -hd), cornerH(-hw, hd), cornerH(hw, hd));
     var g = new THREE.Group();
-    g.position.set(sp.x, y, sp.z);
-    g.rotation.y = world.exitAng + 0.4;
+    g.position.set(sp.x, minY, sp.z);
+    g.rotation.y = rot;
     world.decor.push({ x: sp.x, z: sp.z, r: 6.0 });
     addBlobShadow(g, 4.6, 3.6, 0.02);
     var wood = mat(0xa9855a, 1, 'wood');
     var posts = [];
-    var W = 8.0, D = 6.0;
     for (var i = 0; i <= 8; i++) {
       var px = -W / 2 + (i / 8) * W;
       posts.push([px, 0.45, -D / 2, 0.16, 0.9, 0.16, 0]);
@@ -2115,9 +2211,16 @@
       g.add(place(new THREE.Mesh(sphG(0.26, 8, 6), basic(0xffe9a3)), 0, 1.6, 0));
     }
 
-    g.position.set(b.x, heightAt(b.x, b.z) - 0.05, b.z);
+    var hw = (type === 'center') ? 0.95 : 0.55;
+    var hd = hw;
+    var cosr = Math.cos(b.rot), sinr = Math.sin(b.rot);
+    function cornerH(lx, lz) {
+      return getTerrainY(b.x + (lx * cosr - lz * sinr), b.z + (lx * sinr + lz * cosr));
+    }
+    var minY = Math.min(cornerH(-hw, -hd), cornerH(hw, -hd), cornerH(-hw, hd), cornerH(hw, hd));
+    g.position.set(b.x, minY - 0.12, b.z);
     g.rotation.y = b.rot;
-    addBlobShadow(g, b.type === 'center' ? 0.95 : 0.8, b.type === 'center' ? 0.95 : 0.8, 0.02);
+    addBlobShadow(g, type === 'center' ? 0.95 : 0.8, type === 'center' ? 0.95 : 0.8, 0.02);
     g.userData = { kind: 'building', id: b.id };
     g.traverse(function (o) {
       if (o.isMesh) {
@@ -2137,8 +2240,22 @@
       var x = tribe.x + Math.cos(ang) * rad;
       var z = tribe.z + Math.sin(ang) * rad;
       if (!isLand(x, z)) continue;
-      if (riverDist(x, z).d < 2.4) continue;
+      if (riverDist(x, z).d < 3.2) continue;
+      var pdx = x - world.pond.x, pdz = z - world.pond.z;
+      if (Math.sqrt(pdx * pdx + pdz * pdz) < world.pond.r + 1.5) continue;
       if (nearDecor(x, z, 0.8)) continue;
+
+      var hw = 0.7, hd = 0.7;
+      var rot = Math.random() * 6.28;
+      var cosr = Math.cos(rot), sinr = Math.sin(rot);
+      var h1 = getTerrainY(x + (-hw * cosr - (-hd) * sinr), z + (-hw * sinr + (-hd) * cosr));
+      var h2 = getTerrainY(x + (hw * cosr - (-hd) * sinr), z + (hw * sinr + (-hd) * cosr));
+      var h3 = getTerrainY(x + (-hw * cosr - hd * sinr), z + (-hw * sinr + hd * cosr));
+      var h4 = getTerrainY(x + (hw * cosr - hd * sinr), z + (hw * sinr + hd * cosr));
+      var minH = Math.min(h1, h2, h3, h4);
+      var maxH = Math.max(h1, h2, h3, h4);
+      if (maxH - minH > 1.0) continue;
+
       var ok = true;
       for (var i = 0; i < state.buildings.length; i++) {
         var b = state.buildings[i];
@@ -2150,7 +2267,7 @@
         var dx2 = world.trees[t][0] - x, dz2 = world.trees[t][1] - z;
         if (dx2 * dx2 + dz2 * dz2 < 1.1) { ok = false; break; }
       }
-      if (ok) return { x: x, z: z };
+      if (ok) return { x: x, z: z, rot: rot };
     }
     return null;
   }
@@ -2160,7 +2277,7 @@
     if (!spot) return null;
     var b = {
       id: 'B' + (++seq.b), tribe: tribe.id, type: type, x: spot.x, z: spot.z,
-      year: state.year, rot: Math.random() * 6.28, group: null
+      year: state.year, rot: spot.rot != null ? spot.rot : Math.random() * 6.28, group: null
     };
     b.group = makeBuilding(type, tribe.era, tribe, b);
     actorGroup.add(b.group);
