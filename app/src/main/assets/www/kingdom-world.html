@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><title>GOD'S LITTLE WORLD — Kingdom Diorama</title>
+<style>
+*{box-sizing:border-box}html,body,#stage{margin:0;width:100%;height:100%;overflow:hidden;background:#9bc6d0;touch-action:none}canvas{display:block}
+#brand{position:fixed;top:env(safe-area-inset-top,12px);left:16px;color:#fff;font:800 11px system-ui;letter-spacing:.18em;text-shadow:0 2px 8px #29454d}
+#tip{position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) + 16px);left:50%;transform:translateX(-50%);padding:9px 14px;border-radius:20px;background:#fff0d9dd;color:#53634d;font:600 11px system-ui;box-shadow:0 4px 18px #263f4530;white-space:nowrap}
+</style></head><body><div id="stage"></div><div id="brand">GOD'S LITTLE WORLD · KINGDOM</div><div id="tip">드래그하여 왕국을 둘러보고 두 손가락으로 확대하세요</div>
+<script src="vendor/three.min.js"></script><script>
+(function(){
+'use strict';
+const host=document.getElementById('stage'),scene=new THREE.Scene();
+scene.background=new THREE.Color(0x9bc6d0);scene.fog=new THREE.Fog(0x9bc6d0,65,125);
+const camera=new THREE.PerspectiveCamera(34,innerWidth/innerHeight,.1,260);
+const renderer=new THREE.WebGLRenderer({antialias:true,alpha:false});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.outputEncoding=THREE.sRGBEncoding;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.18;host.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xe8f7ff,0x79634b,1.45));
+const sun=new THREE.DirectionalLight(0xffe0ad,2.8);sun.position.set(-32,48,28);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-35;sun.shadow.camera.right=35;sun.shadow.camera.top=35;sun.shadow.camera.bottom=-35;sun.shadow.bias=-.00025;scene.add(sun);
+const fill=new THREE.DirectionalLight(0x9dd7e4,.62);fill.position.set(24,18,-30);scene.add(fill);
+const world=new THREE.Group();scene.add(world);
+let seed=741029;function rand(){seed=(seed*1664525+1013904223)>>>0;return seed/4294967296}
+const M=(c,r=.9,extra={})=>new THREE.MeshStandardMaterial({color:c,roughness:r,...extra});
+const C={grass:M(0x789b58),grass2:M(0x8eaa68),earth:M(0xb99a6b),sand:M(0xe0c99d),rock:M(0x77766d),rock2:M(0x989184),rock3:M(0x5c625e),snow:M(0xf5f1e7),water:M(0x3995b0,.22,{metalness:.12}),river:M(0x66c3d0,.2),wood:M(0x62442e),wood2:M(0x98704a),plaster:M(0xe6d8b9),stone:M(0xb5aa91),roof:M(0x9c6246),blue:M(0x526f83),leaf1:M(0x315d43),leaf2:M(0x4c7848),leaf3:M(0x759553),pink:M(0xe8a1ac),gold:M(0xd5ad55),dark:M(0x51483d),window:M(0xf4cf83,.35,{emissive:0x9c6128,emissiveIntensity:.24})};
+function mesh(geo,mat,parent=world,cast=true){const o=new THREE.Mesh(geo,mat);o.castShadow=cast;o.receiveShadow=true;parent.add(o);return o}
+function customGeom(pos,idx,cols){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));if(cols)g.setAttribute('color',new THREE.Float32BufferAttribute(cols,3));g.setIndex(idx);g.computeVertexNormals();return g}
+function height(x,z){const r=Math.sqrt(x*x/22.5**2+z*z/18.2**2),a=Math.atan2(z,x),edge=1+.035*Math.sin(a*7)+.022*Math.cos(a*13);if(r>edge)return -3.2;const coast=Math.min(1,(edge-r)/.27);const hills=2.0+1.05*Math.sin(x*.23+z*.16)+.75*Math.cos(z*.32-x*.12)+.32*Math.sin(x*.7+z*.42);return Math.max(-.9,coast*(hills+1.1)-1.05)}
+// Ocean and white surf ring.
+const sea=mesh(new THREE.CircleGeometry(100,128),C.water);sea.rotation.x=-Math.PI/2;sea.position.y=-4.05;sea.receiveShadow=true;
+const island=new THREE.Group();world.add(island);
+// Dense triangulated terrain with painted elevation bands.
+const pos=[],col=[],idx=[],nr=130,na=220;
+for(let r=0;r<=nr;r++)for(let a=0;a<=na;a++){const rr=r/nr,ang=a/na*Math.PI*2,x=Math.cos(ang)*22.5*rr,z=Math.sin(ang)*18.2*rr,y=height(x,z);pos.push(x,y,z);let c=new THREE.Color(y<-.15?0xd9c18f:y<1?0x9cad72:y<3.2?0x6f945e:y<5?0x71805f:0x858477);c.offsetHSL(0,0,(rand()-.5)*.035);col.push(c.r,c.g,c.b);if(r<nr&&a<na){let q=r*(na+1)+a,b=q+na+1;idx.push(q,b,q+1,q+1,b,b+1)}}
+const land=mesh(customGeom(pos,idx,col),new THREE.MeshStandardMaterial({vertexColors:true,roughness:1}),island);land.castShadow=true;
+// Faceted stratified cliff wall: custom triangular rock faces, not scattered cubes.
+for(let band=0;band<4;band++){const p=[],ix=[];const n=260;for(let i=0;i<=n;i++){const a=i/n*Math.PI*2,rr=1+.026*Math.sin(a*9)+.018*Math.cos(a*17),x=Math.cos(a)*22.3*rr,z=Math.sin(a)*18*rr,top=height(x,z)-.12-band*.62,low=top-(.68+rand()*.28);p.push(x,top,z,x*.985,low,z*.985)}for(let i=0;i<n;i++){let q=i*2;ix.push(q,q+2,q+1,q+1,q+2,q+3)}mesh(customGeom(p,ix),band%2?C.rock:C.rock2,island)}
+// Shore surf arcs.
+for(let i=0;i<90;i++){let a=i/90*Math.PI*2,x=Math.cos(a)*22.5,z=Math.sin(a)*18.2;let foam=mesh(new THREE.TorusGeometry(.32+rand()*.35,.045,5,12),M(0xf1eadb,.65),island,false);foam.rotation.x=Math.PI/2;foam.position.set(x,height(x,z)-.18,z);foam.scale.set(1.4,.8,1)}
+// Geometry helpers for crafted assets.
+function beam(parent,a,b,r1,r2,material,sides=7){let A=new THREE.Vector3(...a),B=new THREE.Vector3(...b),d=B.clone().sub(A);let o=mesh(new THREE.CylinderGeometry(r2,r1,d.length(),sides),material,parent);o.position.copy(A).add(B).multiplyScalar(.5);o.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize());return o}
+function slab(parent,w,h,d,material,x,y,z,bevel=0){const g=new THREE.BoxGeometry(w,h,d,2,1,2);const o=mesh(g,material,parent);o.position.set(x,y,z);return o}
+function roofMesh(parent,w,d,eave,ridge,material){const p=[-w/2,eave,-d/2,w/2,eave,-d/2,0,ridge,-d/2,-w/2,eave,d/2,w/2,eave,d/2,0,ridge,d/2],ix=[0,1,2,3,5,4,0,3,4,0,4,1,1,4,5,1,5,2];mesh(customGeom(p,ix),material,parent)}
+// Mountain range, separate crag meshes and snow shelves.
+function peak(x,z,s){const y=height(x,z),g=new THREE.Group();g.position.set(x,y,z);island.add(g);const p=[],ix=[];const rings=7,seg=9;for(let r=0;r<=rings;r++)for(let a=0;a<seg;a++){let ang=a/seg*Math.PI*2,rad=(1-r/rings)*4.8*s*(.88+.12*Math.sin(ang*5)),yy=(r/rings)*10.8*s+(r===rings?0:Math.sin(ang*3)*.24*s);p.push(Math.cos(ang)*rad,yy,Math.sin(ang)*rad)}for(let r=0;r<rings;r++)for(let a=0;a<seg;a++){let q=r*seg+a,b=r*seg+(a+1)%seg,c=(r+1)*seg+a,d=(r+1)*seg+(a+1)%seg;ix.push(q,c,b,b,c,d)}mesh(customGeom(p,ix),C.rock2,g);const cap=mesh(new THREE.ConeGeometry(2.15*s,3.8*s,7,2),C.snow,g);cap.position.set(-.3*s,8.6*s,-.1*s);cap.rotation.y=.2;const shoulder=mesh(new THREE.ConeGeometry(2.8*s,6.4*s,8,2),C.rock3,g);shoulder.position.set(2.2*s,3.4*s,.5*s);shoulder.rotation.z=-.2;for(let k=0;k<12;k++){let b=mesh(new THREE.DodecahedronGeometry((.55+rand()*.9)*s,1),k%3?C.rock2:C.rock3,island);b.position.set(x+(rand()-.5)*7*s,y+rand()*4*s,z+(rand()-.5)*6*s);b.scale.set(1.2,.85,1)}}
+peak(-9.6,-9.1,1.18);peak(-13,-7,.55);
+// Cascading waterfalls as broad curved ribbons.
+function ribbon(points,width,material){const curve=new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(...p)));mesh(new THREE.TubeGeometry(curve,80,width,9,false),material,island,false);for(let i=0;i<18;i++){const d=mesh(new THREE.SphereGeometry(.055+rand()*.08,7,6),C.snow,island,false);d.position.copy(curve.getPoint(.08+rand()*.84));d.scale.y=2.2}}
+ribbon([[-9,10,-9],[-8.6,8,-7.8],[-8,6.3,-6.4],[-6.8,4.7,-5.2],[-5.2,3.2,-3.7]],.34,C.river);ribbon([[-8.7,7.2,-7.5],[-9,5.6,-6.2],[-8.2,4,-4.8],[-7.4,2.4,-3.1]],.18,C.river);
+// Meandering river strip follows valley to front-right shore.
+const riverPts=[[-6.1,3.3,-3.2],[-3,2.5,-1],[.2,1.7,1.6],[3,1.25,4.8],[7,.5,8],[12,-.1,11.4],[17,-2,12.8]];
+const riverCurve=new THREE.CatmullRomCurve3(riverPts.map(p=>new THREE.Vector3(...p)));
+mesh(new THREE.TubeGeometry(riverCurve,180,.44,12,false),C.river,island,false);
+for(let i=0;i<5;i++){const c=mesh(new THREE.TorusGeometry(.52,.055,6,18),M(0xd5f1e9,.35),island,false);c.rotation.x=Math.PI/2;c.position.copy(riverCurve.getPoint(.18+i*.15));}
+// Trees: individually shaped trunks, branching boughs and layered irregular needle clusters.
+function tree(x,z,s=1,type='pine'){const y=height(x,z);if(y<.5)return;const g=new THREE.Group();g.position.set(x,y,z);island.add(g);beam(g,[0,0,0],[.08,2.2*s,0],.19*s,.09*s,C.wood);if(type==='pine'){for(let k=0;k<5;k++){let yy=(.48+k*.34)*s,rad=(1-k*.145)*s;const cone=mesh(new THREE.ConeGeometry(rad,1.15*s,8,2),[C.leaf1,C.leaf2,C.leaf3][k%3],g);cone.position.set((rand()-.5)*.18*s,yy+.55*s,(rand()-.5)*.16*s);cone.rotation.y=rand()*6.28;}}else{for(let b=0;b<5;b++){let a=b/5*Math.PI*2,ex=Math.cos(a)*.8*s,ez=Math.sin(a)*.8*s;beam(g,[0,1.1*s,0],[ex,1.8*s,ez],.1*s,.045*s,C.wood2);for(let k=0;k<4;k++){const f=mesh(new THREE.IcosahedronGeometry(.43*s,2),b%2?C.leaf2:C.leaf3,g);f.position.set(ex+(rand()-.5)*.5*s,1.65*s+rand()*.8*s,ez+(rand()-.5)*.5*s);f.scale.set(1,.8,1.1)}}}}
+// deliberately composed forest belts leave open clearings for readable landmarks.
+for(let i=0;i<145;i++){let x=(rand()-.5)*39,z=(rand()-.5)*31;if((x>-8&&x<10&&z>-7&&z<8)||(x>5&&z>7)||(x<-11&&z>-3&&z<5))continue;tree(x,z,.72+rand()*.52,rand()>.72?'round':'pine')}
+function blossom(x,z){const y=height(x,z),g=new THREE.Group();g.position.set(x,y,z);island.add(g);beam(g,[0,0,0],[0,1.6,0],.16,.08,C.wood2);for(let i=0;i<11;i++){let f=mesh(new THREE.IcosahedronGeometry(.42+rand()*.18,2),C.pink,g);f.position.set((rand()-.5)*1.7,1.25+rand()*.9,(rand()-.5)*1.5);f.scale.y=.85}}
+blossom(-12,1);blossom(-1,9);blossom(11,-2);
+// Detailed cottages: stone foundation, plaster walls, timber framing, roof shingles, dormers.
+function house(x,z,s=1,roof=C.roof,kind='home'){const y=height(x,z),g=new THREE.Group();g.position.set(x,y,z);g.scale.setScalar(s);island.add(g);const w=2.35,d=2.05;slab(g,w,1.35,d,C.plaster,0,.82,0);slab(g,w+.18,.26,d+.18,C.stone,0,.17,0);roofMesh(g,w+.38,d+.35,1.5,2.55,roof);
+for(let side of [-1,1]){beam(g,[side*1.18,.3,-1.1],[side*1.18,1.48,-1.1],.07,.07,C.wood2);beam(g,[side*1.18,.3,1.1],[side*1.18,1.48,1.1],.07,.07,C.wood2);for(let k=0;k<5;k++){let z0=-.95+k*.48;beam(g,[side*.12,2.5,z0],[side*1.12,1.52,z0],.035,.035,C.wood2)}}
+for(let side of [-1,1]){slab(g,.09,1.2,.09,C.wood2,side*1.08,.82,1.06);slab(g,.52,.55,.09,C.wood,side*.68,1.02,1.07);slab(g,.36,.4,.05,C.window,side*.68,1.02,1.13)}
+slab(g,.58,1.02,.11,C.wood,0,.58,1.08);slab(g,.42,.84,.04,C.wood2,0,.56,1.15);
+for(let k=0;k<7;k++){let sh=slab(g,.42,.06,.42,k%2?C.wood2:C.gold,-.86+(k%4)*.46,1.78+Math.floor(k/4)*.32,-.2+(k%2)*.48);sh.rotation.z=-.45}
+if(kind==='inn'){slab(g,.72,.32,.08,C.gold,0,1.8,1.19);slab(g,.58,.2,.05,C.wood,0,1.8,1.24)}
+const chimney=mesh(new THREE.CylinderGeometry(.17,.22,.9,7),C.stone,g);chimney.position.set(-.7,2.3,-.48);
+}
+house(-7,3,.95,C.roof);house(-4,-5,.82,C.gold,'farm');house(1,7,.76,C.blue);house(7,-3,.78,C.roof);house(4,4,.8,C.blue,'inn');house(-10,0,.7,C.gold);
+// Castle on elevated eastern plateau, crenellated walls, blue spires and banners.
+function castle(x,z){const y=height(x,z),g=new THREE.Group();g.position.set(x,y,z);island.add(g);slab(g,7.2,2.8,5.6,C.stone,0,1.4,0);slab(g,7.5,.3,5.9,C.rock2,0,2.85,0);for(let ix of [-1,1])for(let iz of [-1,1]){let tx=ix*2.9,tz=iz*2.2;const tower=mesh(new THREE.CylinderGeometry(.62,.75,4.3,10),C.plaster,g);tower.position.set(tx,3.1,tz);const cap=mesh(new THREE.ConeGeometry(.9,1.4,8),C.blue,g);cap.position.set(tx,5.95,tz);for(let a=0;a<8;a++){let c=mesh(new THREE.BoxGeometry(.18,.32,.18),C.stone,g);let an=a/8*Math.PI*2;c.position.set(tx+Math.cos(an)*.62,5.25,tz+Math.sin(an)*.62)}}
+slab(g,3.4,2.8,3.1,C.plaster,0,4,0);const roof=mesh(new THREE.ConeGeometry(2.15,2.6,8),C.blue,g);roof.position.set(0,6.6,0);slab(g,.9,1.6,.12,C.wood,0,.8,2.84);for(let q=-1;q<=1;q+=2){slab(g,.4,.55,.08,C.window,q*1.1,4.25,1.62);}
+// pennants
+for(let q=-1;q<=1;q+=2){beam(g,[q*2.9,7.5,0],[q*2.9,9,0],.035,.025,C.wood);const flag=mesh(new THREE.PlaneGeometry(.95,.48),M(0x477ba1,.7,{side:THREE.DoubleSide}),g);flag.position.set(q*2.9-.42,8.72,0);flag.rotation.y=.1}
+}
+castle(8,-7);
+// Market square with striped fabric, counters, baskets and timber supports.
+function stall(x,z,cloth){const y=height(x,z),g=new THREE.Group();g.position.set(x,y,z);island.add(g);for(let a of [-.85,.85])for(let b of [-.58,.58])beam(g,[a,.05,b],[a,1.55,b],.055,.045,C.wood2);slab(g,1.95,.16,1.35,C.wood,0,.78,0);slab(g,2.1,.12,1.55,cloth,0,1.62,0);for(let i=0;i<7;i++){const aw=slab(g,.28,.04,1.57,i%2?C.plaster:cloth,-.84+i*.28,1.7,0)}for(let i=0;i<5;i++){const fruit=mesh(new THREE.SphereGeometry(.16,10,8),[C.gold,C.leaf3,C.roof][i%3],g);fruit.position.set(-.65+i*.31,1,.15);fruit.scale.y=.72}}
+stall(2.9,-1.8,M(0xc65e4d));stall(5.2,-1.1,M(0x5e8793));stall(4.1,-3.3,M(0xd5ad55));
+// Farms with curved furrows and individual wheat heads.
+function field(x,z,w,d){const y=height(x,z),g=new THREE.Group();g.position.set(x,y+.04,z);island.add(g);slab(g,w,.1,d,M(0x98774c),0,0,0);for(let row=0;row<6;row++){let zz=-d/2+.2+row*(d-.4)/5;for(let j=0;j<Math.floor(w/.22);j++){let xx=-w/2+.16+j*.22;beam(g,[xx,.08,zz],[xx+(rand()-.5)*.08,.42+rand()*.18,zz],.035,.012,row%2?C.gold:M(0xb6a34c),5);const head=mesh(new THREE.SphereGeometry(.07,6,5),C.gold,g);head.position.set(xx,.48,zz);head.scale.set(.6,1.7,.6)}}for(let side of [-1,1])beam(g,[side*w/2,.15,-d/2],[side*w/2,.15,d/2],.035,.035,C.wood2)}
+field(-8,5.8,4.4,2.7);field(1.4,9.2,3.8,2.2);field(9,2.7,2.7,2.2);
+// Sheep enclosure and miniature animals.
+const pen=new THREE.Group();pen.position.set(3.8,height(3.8,7.5),7.5);island.add(pen);for(let i=0;i<7;i++){let x=-2.5+i*.83;beam(pen,[x,0,-1.5],[x,.65,-1.5],.055,.055,C.wood2);beam(pen,[x,0,1.5],[x,.65,1.5],.055,.055,C.wood2)}for(let y of [.25,.53]){beam(pen,[-2.5,y,-1.5],[2.5,y,-1.5],.045,.045,C.wood);beam(pen,[-2.5,y,1.5],[2.5,y,1.5],.045,.045,C.wood)}
+for(let i=0;i<8;i++){const s=new THREE.Group();pen.add(s);const body=mesh(new THREE.SphereGeometry(.38,12,10),C.snow,s);body.scale.set(1.25,.85,.82);for(let j=0;j<6;j++){let curl=mesh(new THREE.SphereGeometry(.16,8,7),C.snow,s);curl.position.set((rand()-.5)*.65,.14+rand()*.2,(rand()-.5)*.42)}const face=mesh(new THREE.SphereGeometry(.16,9,8),C.dark,s);face.position.set(.42,-.02,.04);for(let a of [-1,1])for(let b of [-1,1])beam(s,[a*.2,-.18,b*.16],[a*.22,-.48,b*.16],.045,.03,C.wood);s.position.set((rand()-.5)*4,.52,(rand()-.5)*2.2)}
+// Windmill with masonry tower, timber sails and central hub.
+const mill=new THREE.Group();mill.position.set(11,height(11,1.4),1.4);island.add(mill);const mb=mesh(new THREE.CylinderGeometry(.52,.8,2.65,9),C.plaster,mill);mb.position.y=1.3;const mr=mesh(new THREE.ConeGeometry(.82,1,8),C.roof,mill);mr.position.y=3.1;const hub=new THREE.Group();hub.position.set(0,2.5,.72);mill.add(hub);for(let i=0;i<4;i++){const sail=slab(hub,.26,2.1,.12,C.wood2,0,1.05,0);sail.rotation.z=i*Math.PI/2;for(let j=0;j<3;j++){let cross=slab(hub,.5,.07,.14,C.plaster,0,.45+j*.55,.08);cross.rotation.z=i*Math.PI/2}}mesh(new THREE.SphereGeometry(.22,12,10),C.gold,hub);
+// Ancient stone circle at left, broken lintels, rune plinth and flame.
+const shrine=new THREE.Group();shrine.position.set(-14,height(-14,1.2),1.2);island.add(shrine);for(let i=0;i<8;i++){let a=i/8*Math.PI*2,x=Math.cos(a)*2.2,z=Math.sin(a)*2.2;const p=slab(shrine,.55,2.1,.62,i%2?C.rock2:C.rock,x,1,z);p.rotation.z=(rand()-.5)*.13}beam(shrine,[-2.1,2.15,0],[2.1,2.15,0],.28,.28,C.rock2,5);const altar=slab(shrine,1.3,.45,1.1,C.gold,0,.35,0);const fire=mesh(new THREE.ConeGeometry(.28,.9,8),M(0xffa24b,.45,{emissive:0xe85a1c,emissiveIntensity:.7}),shrine);fire.position.y=1.1;const glow=new THREE.PointLight(0xffa44d,1.4,7);glow.position.y=1.5;shrine.add(glow);
+// Harbor, piers, lighthouse, moored sailing ship.
+const harbor=new THREE.Group();harbor.position.set(17.1,-1.7,1.2);world.add(harbor);for(let i=0;i<9;i++){slab(harbor,.78,.14,.58,C.wood2,i*.52,0,0);if(i%2===0)beam(harbor,[i*.52,-1,0],[i*.52,.2,0],.09,.07,C.wood,7)}
+const light=new THREE.Group();light.position.set(16.5,height(16.5,-6),-6);island.add(light);const lt=mesh(new THREE.CylinderGeometry(.48,.78,3.7,10),C.plaster,light);lt.position.y=1.85;const balcony=mesh(new THREE.CylinderGeometry(.9,.9,.18,10),C.wood2,light);balcony.position.y=3.5;const lamp=mesh(new THREE.CylinderGeometry(.52,.52,.75,9),C.window,light);lamp.position.y=3.95;const cap=mesh(new THREE.ConeGeometry(.72,.85,9),C.blue,light);cap.position.y=4.75;const beacon=new THREE.PointLight(0xffe7a5,1.3,10);beacon.position.y=4;light.add(beacon);
+const ship=new THREE.Group();ship.position.set(20,-2.8,1.4);world.add(ship);const hull=mesh(new THREE.CapsuleGeometry(.55,2.2,4,8),C.wood,ship);hull.rotation.z=Math.PI/2;hull.scale.set(1,.55,.7);beam(ship,[0,0,0],[0,3,0],.06,.04,C.wood2);const sail=mesh(new THREE.PlaneGeometry(1.65,2.05),M(0xf0e5cb,.8,{side:THREE.DoubleSide}),ship);sail.position.set(.75,1.65,0);sail.rotation.y=-.12;
+// Villagers with tunics, heads, hair caps, arms and legs, spread around the village.
+const skin=[M(0xe8c5a1),M(0xb98260),M(0x704c3d)],clothes=[M(0x66846d),M(0x9c6551),M(0x536f8d),M(0xc39c5c),M(0x8a7898)];
+function villager(x,z,n){let y=height(x,z);if(y<.3)return;const g=new THREE.Group();g.position.set(x,y,z);island.add(g);const tunic=mesh(new THREE.CylinderGeometry(.1,.17,.42,8),clothes[n%5],g);tunic.position.y=.32;const head=mesh(new THREE.SphereGeometry(.115,12,10),skin[n%3],g);head.position.y=.62;const hair=mesh(new THREE.SphereGeometry(.12,10,8),C.dark,g);hair.position.set(0,.7,-.015);hair.scale.set(1,.55,1);for(let s of [-1,1]){beam(g,[s*.1,.46,0],[s*.17,.18,.02],.05,.03,clothes[n%5]);beam(g,[s*.07,.12,0],[s*.08,-.08,.03],.06,.04,C.wood)}}
+for(let i=0;i<46;i++){let x=(rand()-.5)*16,z=(rand()-.5)*13;if((x>2&&z<-1&&z>-5)||(x<-9&&z<3))continue;villager(x,z,i)}
+// Birds and clouds add height and scale cues.
+for(let i=0;i<9;i++){const bird=new THREE.Group();scene.add(bird);const wing1=mesh(new THREE.ConeGeometry(.12,.75,4),M(0xf7f2e7),bird,false);wing1.rotation.z=1.25;const wing2=mesh(new THREE.ConeGeometry(.12,.75,4),M(0xf7f2e7),bird,false);wing2.rotation.z=-1.25;bird.position.set((rand()-.5)*65,13+rand()*12,(rand()-.5)*48)}
+const clouds=new THREE.Group();scene.add(clouds);for(let i=0;i<8;i++){const g=new THREE.Group();clouds.add(g);for(let j=0;j<6;j++){let p=mesh(new THREE.SphereGeometry(1,14,10),new THREE.MeshStandardMaterial({color:0xffffff,transparent:true,opacity:.34,roughness:1}),g,false);p.position.set((rand()-.5)*3,(rand()-.5)*.35,(rand()-.5)*1.4);p.scale.set(1.4+rand(),.3+rand()*.15,.7+rand()*.25)}g.position.set((rand()-.5)*100,20+rand()*8,(rand()-.5)*75)}
+// Camera orbit + pinch zoom.
+let yaw=.72,pitch=.62,dist=61,target=new THREE.Vector3(0,1.4,0);function cameraUpdate(){camera.position.set(target.x+Math.sin(yaw)*Math.cos(pitch)*dist,target.y+Math.sin(pitch)*dist,target.z+Math.cos(yaw)*Math.cos(pitch)*dist);camera.lookAt(target)}cameraUpdate();
+let down=false,lastX=0,lastY=0,pointers=new Map(),pinch=0;renderer.domElement.addEventListener('pointerdown',e=>{pointers.set(e.pointerId,[e.clientX,e.clientY]);if(pointers.size===1){down=true;lastX=e.clientX;lastY=e.clientY}else if(pointers.size===2){const a=[...pointers.values()];pinch=Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1])}renderer.domElement.setPointerCapture(e.pointerId)});
+renderer.domElement.addEventListener('pointermove',e=>{if(!pointers.has(e.pointerId))return;pointers.set(e.pointerId,[e.clientX,e.clientY]);if(pointers.size===1&&down){yaw-=(e.clientX-lastX)*.005;pitch=Math.max(.26,Math.min(1.12,pitch+(e.clientY-lastY)*.0035));lastX=e.clientX;lastY=e.clientY;cameraUpdate()}else if(pointers.size===2){const a=[...pointers.values()],d=Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1]);if(pinch){dist=Math.max(39,Math.min(78,dist+(pinch-d)*.075));cameraUpdate()}pinch=d}});
+function release(e){pointers.delete(e.pointerId);down=false;if(pointers.size<2)pinch=0}renderer.domElement.addEventListener('pointerup',release);renderer.domElement.addEventListener('pointercancel',release);
+renderer.domElement.addEventListener('wheel',e=>{dist=Math.max(39,Math.min(78,dist+e.deltaY*.035));cameraUpdate()},{passive:true});
+let previous=0;function animate(t){requestAnimationFrame(animate);let dt=Math.min(.04,(t-previous)/1000||0);previous=t;sea.position.y=-4.05+Math.sin(t*.00045)*.025;ship.position.x=20+Math.sin(t*.00025)*.25;clouds.children.forEach(c=>{c.position.x+=dt*.13;if(c.position.x>58)c.position.x=-58});renderer.render(scene,camera)}requestAnimationFrame(animate);
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+})();
+</script></body></html>
