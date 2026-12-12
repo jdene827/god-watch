@@ -9,6 +9,7 @@ git config user.name "gemini-ai-coder[bot]"
 git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 TITLE=$(head -c 120 /tmp/issue_title.txt)
 SUMMARY=$(cat /tmp/ai_summary.txt)
+MODEL=$(cat /tmp/ai_model.txt 2>/dev/null || echo "Gemini")
 BRANCH="ai/issue-${N}"
 
 git checkout -B "$BRANCH"
@@ -33,6 +34,6 @@ if [ -z "$PR_URL" ]; then
   fi
 fi
 
-printf '🤖 Gemini 작업 완료 → %s\n\n요약: %s\n' "$PR_URL" "$SUMMARY" > /tmp/comment.md
+printf '🤖 AI 작업 완료 (%s) → %s\n\n요약: %s\n' "$MODEL" "$PR_URL" "$SUMMARY" > /tmp/comment.md
 gh issue comment "$N" --body-file /tmp/comment.md || true
 echo "완료: $PR_URL"
