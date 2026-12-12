@@ -428,7 +428,7 @@
   var bodyMesh, headMesh, MAXV = CFG.maxVillagers;
   var dummy, raycaster, pointerNDC = { x: 0, y: 0 };
   var rainPoints, snowPoints, cloudGroup;
-  var cam = { yaw: 0.72, pitch: 0.82, dist: 72 };
+  var cam = { yaw: 0.72, pitch: 0.58, dist: 54 };
   var clock = { last: 0 };
   var SKY = { '맑음': 0x7cb8e8, '비': 0x4e6178, '눈': 0xb4c6d8, '번개': 0x222938 };
   var GEO = {}, MAT = {};
@@ -591,7 +591,7 @@
   /* ---------- 부유섬 암벽·폭포 ---------- */
   function buildFloatingCliffs() {
     var segments = 180, top = [], bottom = [], colors = [], color = new THREE.Color();
-    var cliffBottom = -5.2;
+    var cliffBottom = -14.0;
     for (var i = 0; i <= segments; i++) {
       var a = i / segments * Math.PI * 2;
       var ca = Math.cos(a), sa = Math.sin(a), edge = 0;
@@ -635,24 +635,24 @@
       var fx = Math.cos(a2) * rr, fz = Math.sin(a2) * rr;
       var fy = heightAt(fx, fz);
       var ribbon = new THREE.Mesh(
-        boxG(1.15, Math.max(1.5, fy - cliffBottom - 0.2), 0.07),
-        new THREE.MeshLambertMaterial({ color: 0x72cce8, transparent: true, opacity: 0.72 })
+        boxG(2.0, Math.max(1.5, fy - cliffBottom - 0.2), 0.16),
+        new THREE.MeshLambertMaterial({ color: 0x72cce8, transparent: true, opacity: 0.92 })
       );
       ribbon.position.set(fx * 1.005, (fy + cliffBottom) * 0.5, fz * 1.005);
       ribbon.rotation.y = -a2;
       worldGroup.add(ribbon);
-      var pool = new THREE.Mesh(new THREE.CircleGeometry(1.25, 12), basic(0x65c8e4, 0.42));
+      var pool = new THREE.Mesh(new THREE.CircleGeometry(2.2, 16), basic(0x65c8e4, 0.42));
       pool.rotation.x = -Math.PI / 2;
-      pool.position.set(fx * 1.02, 0.08, fz * 1.02);
+      pool.position.set(fx * 1.02, 0.1, fz * 1.02);
       worldGroup.add(pool);
     }
 
     // 바닥에 어두운 암석 받침을 더해 섬이 바다 위에 떠 있는 느낌을 완성한다.
     var underside = new THREE.Mesh(
-      new THREE.CylinderGeometry(31, 27, 1.15, 48, 1, false),
+      new THREE.CylinderGeometry(32, 25, 2.6, 64, 1, false),
       mat(0x3d3b3d)
     );
-    underside.position.y = cliffBottom - 0.42;
+    underside.position.y = cliffBottom - 1.0;
     worldGroup.add(underside);
   }
 
