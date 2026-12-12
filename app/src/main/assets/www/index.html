@@ -1310,7 +1310,8 @@
         if (o.isMesh) {
           if (o.material && o.material.color) {
             var hexStr = '0x' + o.material.color.getHexString();
-            o.material = mat(parseInt(hexStr, 16), 1);
+            // 모델 원본이 doubleSided 이므로 matDS(양면 툰 재질) 로 치환합니다.
+            o.material = matDS(parseInt(hexStr, 16), 1);
           }
           o.castShadow = true;
           o.receiveShadow = true;
@@ -3149,7 +3150,7 @@
       ];
       for (var k = 0; k < bless.length; k++) {
         var remain = state.blessings[bless[k][0]] ? state.blessings[bless[k][0]] - state.year : 0;
-        html += optionHtml('bless', bless[k][0], bless[k][1], bless[k][2],
+        html += optionHtml('bless', bless[k][0], bless[k][1],
           remain > 0 ? remain + '년 남음' : bless[k][2], remain > 0);
       }
     }
