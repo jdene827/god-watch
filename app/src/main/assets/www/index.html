@@ -1828,6 +1828,8 @@
      14. 메인 루프
      ===================================================================== */
   var yearAcc = 0;
+  // Shared per-tribe era cache; must be declared because this script runs in strict mode.
+  var lastEra = {};
 
   function frame(now) {
     requestAnimationFrame(frame);
