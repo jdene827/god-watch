@@ -2,7 +2,7 @@
 # 게임 본편과 독립 디오라마 미리보기의 인라인 스크립트 문법을 검사합니다.
 set -euo pipefail
 
-for path in app/src/main/assets/www/index.html app/src/main/assets/www/visual-prototype.html; do
+for path in app/src/main/assets/www/index.html app/src/main/assets/www/visual-prototype.html app/src/main/assets/www/kingdom-world.html; do
   python3 - "$path" <<'PY'
 import pathlib
 import re
