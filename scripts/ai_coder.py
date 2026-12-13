@@ -33,6 +33,13 @@ MAX_FILE_CHARS = 220000         # 이보다 큰 파일은 읽지 않습니다 (�
 # 65536 출력 예산 중 추론이 대부분을 먹으면 마지막 파일이 잘리므로 낮게 고정한다.
 THINKING_BUDGET = 1024
 TOTAL_BUDGET_CHARS = 700000     # 프롬프트에 넣는 소스 총량
+
+# 게임 본체를 한 번에 돌려받으면 maxOutputTokens(65536)에서 잘린다(2026-12-13 0.1.8:
+# index.html 154KB → MAX_TOKENS 반복). 그래서 본체는 빈 줄 경계에서 SPLIT_MAX_CHARS
+# 이하 조각으로 나누고, 조각마다 따로 받아 이어 붙인다. 0 이하면 나누지 않는다.
+SPLIT_MAX_CHARS = int(os.environ.get("AI_SPLIT_MAX_CHARS", "40000"))
+# 긴 응답을 기다려야 하므로 HTTP 읽기 제한을 넉넉히 둔다(기본 25분).
+REQUEST_TIMEOUT = int(os.environ.get("AI_REQUEST_TIMEOUT", "1500"))
 SKIP_PARTS = ("vendor/", ".min.js", ".min.css", "/build/", ".png", ".jpg", ".webp", ".keystore", ".jar", ".glb", ".gltf", ".bin")
 GAME_FILE = "app/src/main/assets/www/index.html"
 
@@ -126,11 +133,138 @@ def trim_sources(sources, budget):
     return picked
 
 
-def build_prompt(sources):
+# ------------------------------------------------------- 조각 출력 (긴 파일 대응)
+# 응답 한 번은 maxOutputTokens 까지만 오므로, 게임 본체는 조각으로 나눠 받아 이어 붙입니다.
+
+class PartMismatch(Exception):
+    """조각 응답이 원본 경계와 맞지 않습니다."""
+
+
+class PartFailure(Exception):
+    """조각을 끝내 받지 못했거나 이어 붙인 결과가 이상합니다."""
+
+
+def part_scope(part):
+    """프롬프트 뒷부분: 전체 파일을 받을지, 한 조각만 받을지."""
+    if part is None:
+        return (
+            "Return ONLY valid JSON in this exact schema:\n"
+            "{\n"
+            '  "summary": "short Korean summary of the change (1-3 lines)",\n'
+            '  "files": [\n'
+            '    {"path": "app/src/main/assets/www/index.html", '
+            '"content": "full updated file content"}\n'
+            "  ]\n"
+            "}\n"
+            "Inside the JSON strings, a backslash that is part of the code (for example a JS\n"
+            "regex) must be written as two backslashes, and a line break must be written as the\n"
+            "two characters backslash-n.\n"
+            "The content value must be the complete file, but the JSON itself has to stay\n"
+            "parseable. Return the complete file content for every file you change, not a diff.\n"
+            "Only include files you actually change. If nothing should change, return an empty\n"
+            "files array."
+        )
+    no, total, a, b = part["no"], part["total"], part["start"], part["end"]
+    return "\n".join([
+        "=== 이번 호출의 범위: PART %d/%d — %s 원본 %d~%d행 ===" % (no, total, GAME_FILE, a, b),
+        "게임 본체가 커서 파일 전체를 한 번에 받으면 출력 한도에서 잘립니다. 그래서 조각으로 나눠 받습니다.",
+        "이번 응답에는 **PART %d 한 조각만** 담아 주세요." % no,
+        "앞 조각을 반복하거나 뒤 조각을 미리 쓰면 조립이 깨지니 넣지 마세요.",
+        "",
+        "이번 조각의 원본입니다 (고치지 않는 줄은 한 글자도 바꾸지 말고 그대로 옮겨 적으세요):",
+        "<<<PART %d ORIGINAL>>>" % no,
+        part["text"],
+        "<<<END PART %d ORIGINAL>>>" % no,
+        "",
+        "Return ONLY valid JSON in this exact schema:",
+        "{",
+        '  "summary": "short Korean summary of the whole change (1-3 lines)",',
+        '  "part": %d,' % no,
+        '  "content": "the complete text of PART %d after your edits"' % no,
+        "}",
+        "규칙:",
+        "- content 는 원본 %d행 `%s` 로 시작하고, 원본 %d행 `%s` 로 끝나야 합니다." % (
+            a, part["first"], b, part["last"]),
+        "- 파일 전체나 다른 조각의 줄을 content 에 넣지 마세요.",
+        "- 줄바꿈은 실제 줄바꿈으로 쓰세요. JSON 문자열 안에서는 \\n 두 글자입니다.",
+        "- 이 조각에 고칠 것이 없으면 원본을 그대로 돌려주세요.",
+    ])
+
+
+def split_ranges(text, limit):
+    """본체를 빈 줄 경계에서 limit 자 이하 조각으로 나눕니다. 1부터 세는 (start, end) 행 범위."""
+    lines = text.split("\n")
+    if limit <= 0 or len(text) <= limit:
+        return [(1, len(lines))]
+    ranges = []
+    start = 0
+    used = 0
+    for i, line in enumerate(lines):
+        used += len(line) + 1
+        if used < limit or i >= len(lines) - 1:
+            continue
+        cut = i
+        while cut > start and lines[cut].strip():
+            cut -= 1
+        if cut <= start:            # 가까운 빈 줄이 없으면 그 자리에서 자릅니다
+            cut = i
+        ranges.append((start, cut))
+        start = cut + 1
+        used = sum(len(item) + 1 for item in lines[start:i + 1])
+    ranges.append((start, len(lines) - 1))
+    if len(ranges) > 1 and ranges[-1][1] - ranges[-1][0] < 25:   # 너무 작은 꼬리는 앞 조각에 합칩니다
+        ranges[-2:] = [(ranges[-2][0], ranges[-1][1])]
+    return [(begin + 1, end + 1) for begin, end in ranges]
+
+
+def normalize_part(content, seg_text, prev_tail, next_head, part_no, total):
+    """모델이 돌려준 조각을 원본 경계에 맞춥니다. 겹쳐 온 줄은 잘라 냅니다."""
+    text = content.replace("\r\n", "\n").replace("\r", "\n")
+    seg = seg_text.split("\n")
+    want_first = next((line.strip() for line in seg if line.strip()), "")
+    want_last = next((line.strip() for line in reversed(seg) if line.strip()), "")
+    lines = text.split("\n")
+    while lines and not lines[0].strip():
+        lines.pop(0)
+    while lines and not lines[-1].strip():
+        lines.pop()
+    dropped = 0
+    while lines and lines[0].strip() != want_first and dropped < 80:
+        if lines[0].strip() not in prev_tail:
+            break
+        lines.pop(0)
+        dropped += 1
+    while lines and lines[-1].strip() != want_last and dropped < 160:
+        if lines[-1].strip() not in next_head:
+            break
+        lines.pop()
+        dropped += 1
+    if not lines or lines[0].strip() != want_first:
+        raise PartMismatch("첫 줄이 원본과 다릅니다: %r (기대 %r)" % (
+            lines[0][:70] if lines else "", want_first[:70]))
+    if lines[-1].strip() != want_last:
+        raise PartMismatch("마지막 줄이 원본과 다릅니다: %r (기대 %r)" % (lines[-1][:70], want_last[:70]))
+    if dropped:
+        log("  조각 %d/%d — 경계에서 겹친 줄 %d개를 잘라 냈습니다." % (part_no, total, dropped))
+    return "\n".join(lines)
+
+
+def looks_like_full_file(content, seg_chars):
+    """모델이 조각 대신 파일 전체를 돌려줬는지 봅니다."""
+    text = content.strip()
+    if "</html>" not in text[-2000:]:
+        return False
+    if text.startswith("<!DOCTYPE") or text.startswith("<html"):
+        return len(text) > seg_chars * 1.5
+    return False
+
+
+def build_prompt(sources, part=None):
     file_list = "\n".join(readable)
     source_block = "\n\n".join(
         "<<<FILE %s>>>\n%s\n<<<END %s>>>" % (p, sources[p], p) for p in sources
     )
+    scope = part_scope(part)
     return """You are an Android + WebGL coding assistant working on repository jdene827/god-watch.
 
 The product is "신 관전 (God Watch)": a god-view 3D sandbox where the player watches 4 randomly
@@ -175,21 +309,11 @@ Repository files ({file_count} readable):
 Current source files:
 {sources}
 
-Return ONLY valid JSON in this exact schema:
-{{
-  "summary": "short Korean summary of the change (1-3 lines)",
-  "files": [
-    {{"path": "app/src/main/assets/www/index.html", "content": "full updated file content"}}
-  ]
-}}
-Inside the JSON strings, a backslash that is part of the code (for example a JS regex) must be
-written as two backslashes, and a line break must be written as the two characters backslash-n.
-The content value must be the complete file, but the JSON itself has to stay parseable.
-Return the complete file content for every file you change, not a diff. Only include files you
-actually change. If nothing should change, return an empty files array.
+{scope}
 """.format(
         spec=spec, readme=readme, issue_number=issue_number, title=title, body=body,
         comment=comment, file_list=file_list, file_count=len(readable), sources=source_block,
+        scope=scope,
     )
 
 
@@ -198,13 +322,19 @@ if GAME_FILE not in sources:
     print("게임 본체(%s)를 프롬프트에 넣지 못했습니다. 읽기 한도를 확인하세요." % GAME_FILE, file=sys.stderr)
     sys.exit(1)
 log("읽은 파일 %d개 / 목록 %d개 / %d자" % (len(sources), len(readable), sum(len(v) for v in sources.values())))
-prompt = build_prompt(sources)
+game_text = sources[GAME_FILE]
+game_lines = game_text.split("\n")
+ranges = split_ranges(game_text, SPLIT_MAX_CHARS)
+if len(ranges) > 1:
+    log("게임 본체 %d행 / %d자 → %d조각으로 나눠 받습니다 (%s)." % (
+        len(game_lines), len(game_text), len(ranges),
+        ", ".join("%d~%d행" % (a, b) for a, b in ranges)))
 
 
 # --------------------------------------------------------------------------- Gemini
 
 
-def call_gemini(model, thinking_budget=THINKING_BUDGET):
+def call_gemini(model, text_prompt, thinking_budget=THINKING_BUDGET):
     url = "https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent" % model
     generation = {
         "responseMimeType": "application/json",
@@ -216,14 +346,14 @@ def call_gemini(model, thinking_budget=THINKING_BUDGET):
     if thinking_budget is not None:
         generation["thinkingConfig"] = {"thinkingBudget": thinking_budget}
     payload = json.dumps({
-        "contents": [{"parts": [{"text": prompt}]}],
+        "contents": [{"parts": [{"text": text_prompt}]}],
         "generationConfig": generation,
     }).encode("utf-8")
     req = urllib.request.Request(
         url, data=payload,
         headers={"Content-Type": "application/json", "x-goog-api-key": GEMINI_API_KEY},
     )
-    with urllib.request.urlopen(req, timeout=240) as resp:
+    with urllib.request.urlopen(req, timeout=REQUEST_TIMEOUT) as resp:
         return json.loads(resp.read().decode("utf-8"))
 
 
@@ -271,7 +401,7 @@ def truncation_issue(result):
     return ""
 
 
-def ask_gemini(models):
+def ask_gemini(models, text_prompt):
     """Gemini 를 순서대로 호출합니다. 모두 실패하면 (None, 오류)를 돌려줍니다."""
     last_err = "알 수 없는 오류"
     for round_no in range(3):
@@ -281,7 +411,7 @@ def ask_gemini(models):
         for model in models:
             for attempt in range(1, 4):
                 try:
-                    resp_data = call_gemini(model)
+                    resp_data = call_gemini(model, text_prompt)
                     reason = finish_reason(resp_data)
                     if reason == "MAX_TOKENS":
                         log("[%s] 시도 %d — 출력 한도(MAX_TOKENS)로 잘렸습니다. 다시 시도합니다." % (model, attempt))
@@ -322,7 +452,7 @@ def ask_gemini(models):
                     if e.code == 400 and THINKING_BUDGET is not None and "thinking" in detail.lower():
                         log("[%s] thinkingConfig 미지원 — 추론 예산 없이 다시 시도합니다." % model)
                         try:
-                            without_budget = call_gemini(model, None)
+                            without_budget = call_gemini(model, text_prompt, None)
                             if finish_reason(without_budget) != "MAX_TOKENS":
                                 raw2 = without_budget["candidates"][0]["content"]["parts"][0]["text"].strip()
                                 parsed2 = parse_answer(raw2)
@@ -344,6 +474,134 @@ def ask_gemini(models):
                     time.sleep(5 * attempt)
     log("Gemini 호출이 모두 실패했습니다. 마지막 오류 — %s" % last_err)
     return None, last_err
+
+
+# --------------------------------------------------------------------------- 조각별 호출
+
+def ask_part(models, sources, part, prev_tail, next_head):
+    """조각 하나를 받아 검증합니다. (content, model, summary, is_full) 을 돌려줍니다."""
+    text_prompt = build_prompt(sources, part=part)
+    last_err = "알 수 없는 오류"
+    for round_no in range(2):
+        if round_no:
+            log("  조각 %d/%d 재시도 — 30초 뒤 다시 시도합니다." % (part["no"], part["total"]))
+            time.sleep(30)
+        for model in models:
+            for attempt in (1, 2):
+                try:
+                    data = call_gemini(model, text_prompt)
+                except urllib.error.HTTPError as error:
+                    detail = error.read().decode("utf-8", "replace")
+                    log("[%s] 조각 %d 시도 %d 실패 — HTTP %s: %s" % (
+                        model, part["no"], attempt, error.code, detail[:200]))
+                    last_err = "%s → HTTP %s" % (model, error.code)
+                    if error.code in (400, 401, 403, 404):
+                        break
+                    time.sleep(20 + 15 * attempt)
+                    continue
+                except Exception as error:  # noqa: BLE001 — 네트워크·시간 초과 모두 재시도
+                    log("[%s] 조각 %d 시도 %d 실패 — %s: %s" % (
+                        model, part["no"], attempt, type(error).__name__, error))
+                    last_err = "%s → %s: %s" % (model, type(error).__name__, error)
+                    time.sleep(10)
+                    continue
+                if finish_reason(data) == "MAX_TOKENS":
+                    log("[%s] 조각 %d 시도 %d — 출력 한도에서 잘렸습니다." % (
+                        model, part["no"], attempt))
+                    last_err = "%s → MAX_TOKENS" % model
+                    continue
+                try:
+                    raw = data["candidates"][0]["content"]["parts"][0]["text"].strip()
+                except (KeyError, IndexError, TypeError):
+                    log("[%s] 조각 %d — 응답에 텍스트가 없습니다." % (model, part["no"]))
+                    last_err = "%s → 응답 형식 이상" % model
+                    continue
+                if raw.startswith("```"):
+                    raw = raw.split("\n", 1)[1] if "\n" in raw else raw
+                    if raw.rstrip().endswith("```"):
+                        raw = raw.rstrip()[:-3]
+                try:
+                    parsed = parse_answer(raw)
+                except json.JSONDecodeError as err:
+                    log("[%s] 조각 %d — JSON 파싱 실패(%s), 응답 %d bytes" % (
+                        model, part["no"], err, len(raw.encode("utf-8"))))
+                    last_err = "%s → JSON 파싱 실패" % model
+                    continue
+                content = str(parsed.get("content") or "")
+                summary = str(parsed.get("summary") or "")
+                if not content.strip():
+                    log("[%s] 조각 %d — content 가 비었습니다." % (model, part["no"]))
+                    last_err = "%s → content 없음" % model
+                    continue
+                if looks_like_full_file(content, len(part["text"])):
+                    log("[%s] 조각 대신 파일 전체(%d자)를 받았습니다 — 그대로 씁니다." % (
+                        model, len(content)))
+                    return content.strip() + "\n", model, summary, True
+                try:
+                    clean = normalize_part(
+                        content, part["text"], prev_tail, next_head, part["no"], part["total"])
+                except PartMismatch as err:
+                    log("[%s] 조각 %d 검증 실패 — %s" % (model, part["no"], err))
+                    last_err = "%s → %s" % (model, err)
+                    continue
+                return clean, model, summary, False
+    raise PartFailure("조각 %d/%d 를 받지 못했습니다. 마지막 오류 — %s" % (
+        part["no"], part["total"], last_err))
+
+
+def assemble_parts(game_text, parts):
+    """조각들을 이어 붙이고, 기존 코드가 통째로 사라지지 않았는지 확인합니다."""
+    full = "\n".join(parts)
+    if game_text.endswith("\n"):
+        full += "\n"
+    if "</html>" not in full[-2000:]:
+        raise PartFailure("이어 붙인 파일이 </html> 로 끝나지 않습니다 (조각 누락 의심)")
+    old_lines = len(game_text.split("\n"))
+    new_lines = len(full.split("\n"))
+    if new_lines < old_lines * 0.9:
+        raise PartFailure("이어 붙인 파일이 %d행 → %d행으로 줄었습니다 (조각 누락 의심)" % (
+            old_lines, new_lines))
+    for anchor in ("godwatchSave", "moveVillagers", "yearTick", "function rebuildWorld"):
+        if anchor in game_text and anchor not in full:
+            raise PartFailure("기존 코드 `%s` 가 사라졌습니다 (조각 누락 의심)" % anchor)
+    log("조각 이어 붙임 완료 — %d행 → %d행, %d자" % (old_lines, new_lines, len(full)))
+    return full
+
+
+def ask_gemini_split(models, sources, game_text, game_lines, ranges):
+    """본체를 조각별로 받아 이어 붙입니다. (결과 dict, 사용 모델) 을 돌려줍니다."""
+    parts, summaries, used = [], [], []
+    for index, (a, b) in enumerate(ranges):
+        seg_lines = game_lines[a - 1:b]
+        part = {
+            "no": index + 1,
+            "total": len(ranges),
+            "start": a,
+            "end": b,
+            "text": "\n".join(seg_lines),
+            "first": next((line.strip() for line in seg_lines if line.strip()), ""),
+            "last": next((line.strip() for line in reversed(seg_lines) if line.strip()), ""),
+        }
+        prev_tail = set(line.strip() for line in game_lines[max(0, a - 10):a - 1] if line.strip())
+        next_head = set(line.strip() for line in game_lines[b:b + 9] if line.strip())
+        log("조각 %d/%d 요청 — 원본 %d~%d행, %d자" % (part["no"], part["total"], a, b, len(part["text"])))
+        content, model_used, summary, is_full = ask_part(models, sources, part, prev_tail, next_head)
+        log("조각 %d/%d 완료 — %s, %d자" % (part["no"], part["total"], model_used, len(content)))
+        if model_used not in used:
+            used.append(model_used)
+        if is_full:
+            return {
+                "summary": summary or "AI 수정 완료",
+                "files": [{"path": GAME_FILE, "content": content}],
+            }, ", ".join(used)
+        parts.append(content)
+        if summary.strip():
+            summaries.append(summary.strip())
+    full = assemble_parts(game_text, parts)
+    return {
+        "summary": " ".join(summaries) or "AI 수정 완료",
+        "files": [{"path": GAME_FILE, "content": full}],
+    }, ", ".join(used)
 
 
 # --------------------------------------------------------------------------- 보조 AI (폴백)
@@ -537,7 +795,15 @@ if GEMINI_API_KEY:
         "GEMINI_MODELS", "gemini-4-hydrogen,gemini-3.8-flash,gemini-3.5-flash-lite"
     ).split(",") if m.strip()]
     log("모델 후보: " + " → ".join(models))
-    result, used_model = ask_gemini(models)
+    try:
+        if len(ranges) > 1:
+            result, used_model = ask_gemini_split(models, sources, game_text, game_lines, ranges)
+        else:
+            result, used_model = ask_gemini(models, build_prompt(sources))
+    except PartFailure as error:
+        log("조각 받기를 실패했습니다 — %s" % error)
+        log("게임 본체는 %d자 이하 조각으로 나눠 받습니다. AI_SPLIT_MAX_CHARS 로 조각을 더 작게 조정할 수 있습니다." % SPLIT_MAX_CHARS)
+        sys.exit(1)
 else:
     result, used_model = None, "GEMINI_API_KEY가 비어 있습니다."
     log("GEMINI_API_KEY가 비어 있습니다 → 보조 AI로 전환합니다.")
