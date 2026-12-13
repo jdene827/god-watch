@@ -33,7 +33,7 @@ MAX_FILE_CHARS = 220000         # 이보다 큰 파일은 읽지 않습니다 (�
 # 65536 출력 예산 중 추론이 대부분을 먹으면 마지막 파일이 잘리므로 낮게 고정한다.
 THINKING_BUDGET = 1024
 TOTAL_BUDGET_CHARS = 700000     # 프롬프트에 넣는 소스 총량
-SKIP_PARTS = ("vendor/", ".min.js", ".min.css", "/build/", ".png", ".jpg", ".webp", ".keystore", ".jar")
+SKIP_PARTS = ("vendor/", ".min.js", ".min.css", "/build/", ".png", ".jpg", ".webp", ".keystore", ".jar", ".glb", ".gltf", ".bin")
 GAME_FILE = "app/src/main/assets/www/index.html"
 
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
