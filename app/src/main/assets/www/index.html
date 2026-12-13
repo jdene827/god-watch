@@ -18,6 +18,20 @@
 
   #hud { position: fixed; inset: 0; pointer-events: none; }
   #hud button { font-family: inherit; }
+  #bubbles { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+  .vbub {
+    position: absolute; transform: translate(-50%, -100%);
+    background: rgba(255, 253, 246, 0.96); border: 1px solid rgba(206, 178, 132, 0.85);
+    border-radius: 10px; padding: 2px 7px; font-size: 10.5px; font-weight: 700; color: #5a4632;
+    white-space: nowrap; box-shadow: 0 3px 10px rgba(96, 74, 44, 0.16); opacity: 1;
+    transition: opacity .35s ease;
+  }
+  .vbub::after {
+    content: ''; position: absolute; left: 50%; bottom: -4px; width: 7px; height: 7px;
+    margin-left: -3.5px; background: rgba(255, 253, 246, 0.96);
+    border-right: 1px solid rgba(206, 178, 132, 0.85); border-bottom: 1px solid rgba(206, 178, 132, 0.85);
+    transform: rotate(45deg);
+  }
 
   /* ---------- 상단 ---------- */
   #top {
@@ -57,16 +71,22 @@
     border: 1px solid rgba(206, 178, 132, 0.72);
     border-radius: 13px;
     box-shadow: 0 6px 18px rgba(96, 74, 44, 0.14);
-    max-height: 40px; overflow: hidden;
+    max-height: 32px; overflow: hidden;
     transition: max-height .26s ease;
     backdrop-filter: blur(10px);
   }
   #feedbar.expanded { max-height: 46vh; overflow-y: auto; }
-  #feedHead { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; gap: 8px; }
+  #feedHead { display: flex; align-items: center; justify-content: space-between; padding: 7px 11px; gap: 8px; }
   #feedSummary { font-size: 11.5px; font-weight: 600; color: #5a4632; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #feedToggleArea { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
   #feedBadge { background: #f0a24b; color: #fff; font-size: 9.5px; font-weight: 800; padding: 1px 6px; border-radius: 8px; }
   #feedToggleTxt { font-size: 10.5px; font-weight: 800; color: #9b73d6; }
+  #feedIcon { display: none; font-size: 13px; line-height: 1; }
+  #feedMin { font-size: 13px; font-weight: 800; color: #9b73d6; padding: 0 3px; }
+  #feedbar.mini { right: auto; width: auto; max-height: 30px; border-radius: 15px; }
+  #feedbar.mini #feedSummary, #feedbar.mini #feedToggleTxt, #feedbar.mini #feedMin { display: none; }
+  #feedbar.mini #feedIcon { display: inline; }
+  #feedbar.mini #feedHead { padding: 5px 10px; gap: 6px; }
   #feedList { padding: 0 12px 10px; display: flex; flex-direction: column; gap: 4px; }
   .fline { display: flex; gap: 7px; font-size: 11.5px; line-height: 1.35; color: #6b5a45; }
   .fyr { color: #ac9878; font-variant-numeric: tabular-nums; font-weight: 700; flex: 0 0 auto; }
@@ -190,6 +210,7 @@
 <div id="gl"></div>
 
 <div id="hud">
+  <div id="bubbles"></div>
   <div id="top">
     <div id="yearbox">
       <div id="year">서기 1년</div>
@@ -200,10 +221,12 @@
 
   <div id="feedbar">
     <div id="feedHead">
+      <span id="feedIcon">📜</span>
       <div id="feedSummary">서기 1년 · 하늘섬에 첫 불이 피었습니다.</div>
       <div id="feedToggleArea">
         <span id="feedBadge" class="hidden">+0</span>
         <span id="feedToggleTxt">연대기 ▼</span>
+        <span id="feedMin">–</span>
       </div>
     </div>
     <div id="feedList"></div>
@@ -329,6 +352,7 @@
   var state = null;
   var seq = { v: 0, b: 0 };
   var feedExpanded = false;
+  var feedMini = false;
   var feedUnread = 0;
 
   /* =====================================================================
@@ -590,6 +614,26 @@
   var renderer, scene, camera, dirLight, hemiLight, worldGroup, actorGroup, skyDome;
   var bodyMesh, headMesh, MAXV = CFG.maxVillagers;
   var earMesh, hornMesh, wingMesh, beardMesh, visorMesh, tailMesh, orbMesh;
+  var villagerPool = null, villagerLoading = false;
+  var PROPS = [];
+  var PROP_CASTLE = { name: '성', sub: '종족의 성', desc: '종족의 성입니다. 마을을 내려다보며 적을 막습니다.' };
+  var PROP_WINDMILL = { name: '풍차', sub: '마을의 풍차', desc: '바람으로 곡식을 빻습니다.' };
+  var PROP_WIZARD_TOWER = { name: '마법탑', sub: '마법사의 탑', desc: '마법사가 사는 탑입니다. 꼭대기 구슬이 밤에 빛납니다.' };
+  var PROP_BALLOON = { name: '열기구', sub: '섬 위의 열기구', desc: '섬 위를 천천히 떠다니는 열기구입니다.' };
+  var PROP_COTTAGE = { name: '집', sub: '마을의 집', desc: '마을 사람이 사는 아늑한 집입니다.' };
+  var PROP_FIELD = { name: '밭', sub: '곡식 밭', desc: '주민이 곡식을 기르는 밭입니다.' };
+  var PROP_PEN = { name: '양 우리', sub: '울타리', desc: '양을 기르는 우리입니다.' };
+  var PROP_SHEEP = { name: '양', sub: '우리 안의 양', desc: '풀을 뜯는 양입니다. 털과 젖을 줍니다.' };
+  var PROP_BRIDGE = { name: '다리', sub: '강 위의 다리', desc: '강을 건너 마을과 성을 잇는 나무 다리입니다.' };
+  var PROP_WATERFALL = { name: '폭포', sub: '섬의 물줄기', desc: '절벽 끝에서 하늘로 떨어지는 물줄기입니다.' };
+  var PROP_TREE = { name: '나무', sub: '숲의 나무', desc: '숲에서 자라는 나무입니다. 땔감과 열매를 줍니다.' };
+  var PROP_ROCK = { name: '바위', sub: '섬의 바위', desc: '섬 가장자리의 바위입니다. 가끔 돌을 캐 갑니다.' };
+  function registerProp(obj, info) {
+    if (!obj) return;
+    if (!obj.userData) obj.userData = {};
+    obj.userData.propInfo = info;
+    PROPS.push(obj);
+  }
   var dummy, raycaster, pointerNDC = { x: 0, y: 0 };
   var rainPoints, snowPoints, cloudGroup, windmillSails, balloon, wizardOrb, castleFlags;
   var cam = { yaw: 0.59, pitch: 0.40, dist: 150, tYaw: 0.59, tPitch: 0.40, tDist: 150, target: new THREE.Vector3(0, -1.6, 0) };
@@ -920,7 +964,6 @@
     scene.add(rainPoints);
     scene.add(snowPoints);
   }
-
   function rockColor(n, l) {
     var pal = [0xd8c3a2, 0xc9ab84, 0xe3d2b4, 0xd1b996, 0xeadecd, 0xc2a682];
     var idx = Math.floor(n * pal.length) % pal.length;
@@ -1243,6 +1286,7 @@
     var spray = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xfffaf0, size: 0.45, transparent: true, opacity: 0.7 }));
     group.add(spray);
 
+    registerProp(w.group, PROP_WATERFALL);
     worldGroup.add(group);
   }
 
@@ -1330,7 +1374,18 @@
     castle: 'models/castle.glb',
     house: 'models/house.glb',
     windmill: 'models/windmill.glb',
-    tree: 'models/tree.glb'
+    tree: 'models/tree.glb',
+    human: 'models/human.glb',
+    elf: 'models/elf.glb',
+    dwarf: 'models/dwarf.glb',
+    orc: 'models/orc.glb',
+    beastfolk: 'models/beastfolk.glb',
+    spirit: 'models/spirit.glb',
+    machine: 'models/machine.glb',
+    dragonkin: 'models/dragonkin.glb',
+    sheep: 'models/sheep.glb',
+    bridge: 'models/bridge.glb',
+    shop: 'models/shop.glb'
   };
 
   function loadGLBModel(key, onReady) {
@@ -1388,9 +1443,68 @@
       if (opts && opts.scale != null) model.scale.setScalar(opts.scale);
       if (opts && opts.pos) model.position.set(opts.pos[0], opts.pos[1], opts.pos[2]);
       if (opts && opts.rotY != null) model.rotation.y = opts.rotY;
+      if (opts && opts.noShadow) model.traverse(function (o) { if (o.isMesh) o.castShadow = false; });
       hideNonKeepChildren(group);
+      if (group.userData && group.userData.id) {
+        model.traverse(function (o) { if (o.isMesh) { o.userData = { kind: 'building', id: group.userData.id }; } });
+      }
       group.add(model);
     });
+  }
+
+  var SPECIES_MODEL = { '인간': 'human', '엘프': 'elf', '드워프': 'dwarf', '오크': 'orc', '수인': 'beastfolk', '정령족': 'spirit', '기계족': 'machine', '용혈족': 'dragonkin' };
+  var SPECIES_SCALE = { human: 0.375, elf: 0.40, dwarf: 0.44, orc: 0.367, beastfolk: 0.35, spirit: 0.36, machine: 0.32, dragonkin: 0.35 };
+
+  function buildVillagerPool(key) {
+    loadGLBModel(key, function (srcModel) {
+      if (villagerPool || !srcModel) return;
+      var meshes = [];
+      var hide = new THREE.Matrix4().makeScale(0.001, 0.001, 0.001);
+      hide.setPosition(0, -90, 0);
+      srcModel.traverse(function (o) {
+        if (!o.isMesh || !o.geometry) return;
+        var im = new THREE.InstancedMesh(o.geometry, o.material, MAXV);
+        im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        im.frustumCulled = false;
+        im.castShadow = false;
+        im.receiveShadow = false;
+        for (var i = 0; i < MAXV; i++) im.setMatrixAt(i, hide);
+        im.instanceMatrix.needsUpdate = true;
+        actorGroup.add(im);
+        meshes.push(im);
+      });
+      if (!meshes.length) return;
+      villagerPool = { meshes: meshes, scale: SPECIES_SCALE[key] || 0.37 };
+      bodyMesh.visible = false;
+      headMesh.visible = false;
+      earMesh.visible = false;
+      hornMesh.visible = false;
+      wingMesh.visible = false;
+      beardMesh.visible = false;
+      visorMesh.visible = false;
+      tailMesh.visible = false;
+      orbMesh.visible = false;
+    });
+  }
+
+  function resetVillagerPool() {
+    if (villagerPool) {
+      for (var i = 0; i < villagerPool.meshes.length; i++) {
+        actorGroup.remove(villagerPool.meshes[i]);
+        villagerPool.meshes[i].dispose();
+      }
+    }
+    villagerPool = null;
+    villagerLoading = false;
+    bodyMesh.visible = true;
+    headMesh.visible = true;
+    earMesh.visible = true;
+    hornMesh.visible = true;
+    wingMesh.visible = true;
+    beardMesh.visible = true;
+    visorMesh.visible = true;
+    tailMesh.visible = true;
+    orbMesh.visible = true;
   }
 
   function buildCastle() {
@@ -1538,7 +1652,7 @@
       var worldCenter = localCenter.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), g.rotation.y).add(g.position);
       var terrY = getTerrainY(worldCenter.x, worldCenter.z);
       var localY = (terrY - g.position.y) + st * stepHeight - 0.05;
-      localY = Math.min(localY, 0.85 - 0.02);
+      localY = Math.min(localY, 1.05 - 0.02);
       var sBox = meshOf(boxG(stepWidth, stepHeight, stepDepth), stepMat, 0, localY + stepHeight / 2, sz);
       sBox.castShadow = false;
       sBox.receiveShadow = true;
@@ -1569,6 +1683,7 @@
 
     addInkOutline(g, 1.035, 0x3b2f4a);
     tryLoadGLB('castle', g, { scale: 11.0 / 4.63, pos: [0, 0.96, 0.2] });
+    registerProp(g, PROP_CASTLE);
     worldGroup.add(g);
   }
 
@@ -1609,6 +1724,7 @@
 
     addInkOutline(g, 1.035, 0x3b2f4a);
     tryLoadGLB('windmill', g, { scale: 1.6, pos: [0, 0, 0] });
+    registerProp(g, PROP_WINDMILL);
     worldGroup.add(g);
   }
 
@@ -1637,6 +1753,7 @@
     g.add(glow);
 
     addInkOutline(g, 1.035, 0x3b2f4a);
+    registerProp(g, PROP_WIZARD_TOWER);
     worldGroup.add(g);
   }
 
@@ -1662,6 +1779,7 @@
     g.add(meshOf(sphG(0.17, 7, 6), basic(0xffe08a), 0, -1.9, 0));
     balloon = g;
     balloon.userData = { baseY: base + 15, phase: 0.7 };
+    registerProp(g, PROP_BALLOON);
     worldGroup.add(g);
   }
 
@@ -1697,6 +1815,7 @@
     var rotStep = Math.floor(Math.random() * 4) * (Math.PI / 2);
     var houseScale = 0.95 + Math.random() * 0.15;
     tryLoadGLB('house', g, { scale: houseScale, pos: [0, 0, 0], rotY: rotStep });
+    registerProp(g, PROP_COTTAGE);
     worldGroup.add(g);
     return g;
   }
@@ -1743,6 +1862,7 @@
     var postMesh = instancedBoxes(posts, mat(0x9a7a4e, 1, 'wood'));
     postMesh.castShadow = false;
     g.add(postMesh);
+    registerProp(g, PROP_FIELD);
     worldGroup.add(g);
   }
 
@@ -1790,6 +1910,8 @@
     railMesh.castShadow = false;
     g.add(railMesh);
 
+    var sheepProc = new THREE.Group();
+    g.add(sheepProc);
     var body = mat(0xfdfcf7);
     var face = mat(0x4a4038);
     for (var s = 0; s < 9; s++) {
@@ -1812,8 +1934,21 @@
         sheep.add(meshOf(boxG(0.09, 0.4, 0.09), face, lx, -0.32, lz));
       }
       addBlobShadow(sheep, 0.7, 0.5, -0.42);
-      g.add(sheep);
+      sheepProc.add(sheep);
     }
+    loadGLBModel('sheep', function (srcSheep) {
+      sheepProc.visible = false;
+      for (var si = 0; si < 9; si++) {
+        var sm2 = srcSheep.clone(true);
+        sm2.scale.setScalar(0.9);
+        sm2.position.set((Math.random() - 0.5) * (W - 1.6), 0, (Math.random() - 0.5) * (D - 1.6));
+        sm2.rotation.y = Math.random() * 6.28;
+        sm2.traverse(function (o) { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
+        g.add(sm2);
+        registerProp(sm2, PROP_SHEEP);
+      }
+    });
+    registerProp(g, PROP_PEN);
     worldGroup.add(g);
   }
 
@@ -1843,6 +1978,8 @@
         g.add(meshOf(boxG(0.14, 1.1, 0.14), wood, po, 0.5, s * 0.95));
       }
     }
+    tryLoadGLB('bridge', g, { scale: 1.0, pos: [0, -1.5, 0] });
+    registerProp(g, PROP_BRIDGE);
     worldGroup.add(g);
   }
 
@@ -1913,7 +2050,6 @@
       var kind = rng();
       world.trees.push([x, z, y]);
       trunks.push([x, y + 0.42 * s, z, s, s, s, rng() * 6.28]);
-
       if (kind < 0.40) {
         for (var k = 0; k < 3; k++) {
           var cs = s * (1.05 - k * 0.24);
@@ -2057,6 +2193,7 @@
         for (var m3 = 0; m3 < ims.length; m3++) {
           ims[m3].instanceMatrix.needsUpdate = true;
           worldGroup.add(ims[m3]);
+          registerProp(ims[m3], PROP_TREE);
         }
         if (tm) tm.visible = false;
         if (pm) pm.visible = false;
@@ -2091,10 +2228,12 @@
       rm.setMatrixAt(k, d.matrix);
     }
     rm.castShadow = false;
+    registerProp(rm, PROP_ROCK);
     worldGroup.add(rm);
   }
 
   function rebuildWorld() {
+    resetVillagerPool(); PROPS.length = 0;
     while (worldGroup.children.length) worldGroup.remove(worldGroup.children[0]);
     world.trees = [];
     world.decor = [];
@@ -2220,6 +2359,7 @@
       g.add(place(new THREE.Mesh(boxG(0.86, 0.12, 0.76), mat(0xfffaf0)), 0, 0.6, -0.15));
       g.add(place(new THREE.Mesh(boxG(0.2, 0.3, 0.05), mat(0x8a6a44), 0, 0.4, 0.38)));
       g.add(place(new THREE.Mesh(cylG(0.1, 0.12, 0.2, 6), mat(0xd8c3a2)), -0.25, 0.1, 0.3));
+      tryLoadGLB('shop', g, { scale: 0.26, pos: [0, 0, 0], noShadow: true });
     }
 
     var hw = (type === 'center') ? 0.95 : 0.55;
@@ -2235,7 +2375,9 @@
     g.userData = { kind: 'building', id: b.id };
     g.traverse(function (o) {
       if (o.isMesh) {
+        var keepBlob = o.userData && o.userData.keepOnGLB;
         o.userData = { kind: 'building', id: b.id };
+        if (keepBlob) o.userData.keepOnGLB = true;
         o.castShadow = (type !== 'shop');
         o.receiveShadow = true;
       }
@@ -2644,7 +2786,16 @@
      9. 렌더링 갱신
      ===================================================================== */
   var updateFrameCounter = 0;
+  var BUBBLES = [];
+  var bubbleClock = 0;
+  var BUBBLE_LINES = ['안녕!', '오늘 날씨 좋다', '열심히 일하자', '빵 구웠어!', '저기 신이다!', '물 마시자', '아이들이 자란다', '노래 한 곡 하자', '사냥 다녀올게', '별이 참 많아', '다 같이 모이자', '고마워!'];
+  var bubbleTmp = new THREE.Vector3();
   function syncVillagers(time) {
+    if (!villagerPool && !villagerLoading) {
+      villagerLoading = true;
+      var t0 = state.tribes && state.tribes[0];
+      if (t0) buildVillagerPool(SPECIES_MODEL[t0.species] || 'human');
+    }
     updateFrameCounter++;
     var updateParts = (updateFrameCounter % 2 === 0);
 
@@ -2658,6 +2809,7 @@
         dummy.updateMatrix();
         bodyMesh.setMatrixAt(slot, dummy.matrix);
         headMesh.setMatrixAt(slot, dummy.matrix);
+        if (villagerPool) { for (var pm = 0; pm < villagerPool.meshes.length; pm++) villagerPool.meshes[pm].setMatrixAt(slot, dummy.matrix); }
         if (updateParts) {
           earMesh.setMatrixAt(slot * 2, dummy.matrix);
           earMesh.setMatrixAt(slot * 2 + 1, dummy.matrix);
@@ -2677,6 +2829,15 @@
       var look = sp.look;
       var h = heightAt(v.x, v.z);
       var bob = v.moving ? Math.sin(time * 9 + v.phase) * 0.03 : 0;
+
+      if (villagerPool) {
+        dummy.position.set(v.x, h + bob, v.z);
+        dummy.rotation.set(0, v.dir, 0);
+        dummy.scale.setScalar(villagerPool.scale);
+        dummy.updateMatrix();
+        for (var pm2 = 0; pm2 < villagerPool.meshes.length; pm2++) villagerPool.meshes[pm2].setMatrixAt(slot, dummy.matrix);
+        continue;
+      }
 
       var scaleH = look.h, scaleW = look.w;
       dummy.position.set(v.x, h + (0.16 * scaleH) + bob, v.z);
@@ -2784,6 +2945,9 @@
     }
     bodyMesh.instanceMatrix.needsUpdate = true;
     headMesh.instanceMatrix.needsUpdate = true;
+    if (villagerPool) {
+      for (var pm3 = 0; pm3 < villagerPool.meshes.length; pm3++) villagerPool.meshes[pm3].instanceMatrix.needsUpdate = true;
+    }
     if (updateParts) {
       earMesh.instanceMatrix.needsUpdate = true;
       hornMesh.instanceMatrix.needsUpdate = true;
@@ -2796,6 +2960,7 @@
   }
 
   function tintVillager(v) {
+    if (villagerPool) return;
     var tribe = tribeById(v.tribe);
     if (!tribe || v.slot == null) return;
     var sp = SPECIES.find(function(s){return s.name === tribe.species;}) || SPECIES[0];
@@ -2902,7 +3067,6 @@
     }
     if (w === '번개' && Math.random() < dt * 0.55) lightningFlash();
   }
-
   function updateWorldAnimations(dt, time) {
     if (windmillSails) windmillSails.rotation.z += dt * 0.55;
     if (balloon) {
@@ -3064,6 +3228,55 @@
     return Math.sqrt(Math.pow(a.x - b.x, 2) + Math.pow(a.y - b.y, 2));
   }
 
+  function spawnBubble(v, text, time) {
+    if (!v || !v.alive) return;
+    for (var bi = 0; bi < BUBBLES.length; bi++) {
+      if (BUBBLES[bi].v === v) return;
+    }
+    while (BUBBLES.length >= 4) { var old = BUBBLES.shift(); if (old.el.parentNode) old.el.parentNode.removeChild(old.el); }
+    var el = document.createElement('div');
+    el.className = 'vbub';
+    el.textContent = text;
+    $('bubbles').appendChild(el);
+    BUBBLES.push({ el: el, v: v, until: time + 3.4 });
+  }
+
+  function maybeChat(time) {
+    if (!state.speed) return;
+    var alive = [];
+    for (var i = 0; i < state.villagers.length; i++) if (state.villagers[i] && state.villagers[i].alive) alive.push(state.villagers[i]);
+    if (alive.length < 2) return;
+    var a = alive[Math.floor(Math.random() * alive.length)];
+    var best = null, bestD = 2.4;
+    for (var k = 0; k < alive.length; k++) {
+      var b = alive[k];
+      if (b === a) continue;
+      var dx = b.x - a.x, dz = b.z - a.z, d = Math.sqrt(dx * dx + dz * dz);
+      if (d < bestD) { bestD = d; best = b; }
+    }
+    if (!best) return;
+    spawnBubble(a, BUBBLE_LINES[Math.floor(Math.random() * BUBBLE_LINES.length)], time);
+    if (Math.random() < 0.5) spawnBubble(best, BUBBLE_LINES[Math.floor(Math.random() * BUBBLE_LINES.length)], time);
+  }
+
+  function updateBubbles(time) {
+    for (var i = BUBBLES.length - 1; i >= 0; i--) {
+      var b = BUBBLES[i];
+      if (time > b.until || !b.v || !b.v.alive) {
+        if (b.el.parentNode) b.el.parentNode.removeChild(b.el);
+        BUBBLES.splice(i, 1);
+        continue;
+      }
+      bubbleTmp.set(b.v.x, heightAt(b.v.x, b.v.z) + 0.82, b.v.z);
+      bubbleTmp.project(camera);
+      if (bubbleTmp.z > 1) { b.el.style.display = 'none'; continue; }
+      b.el.style.display = '';
+      b.el.style.left = ((bubbleTmp.x * 0.5 + 0.5) * window.innerWidth).toFixed(1) + 'px';
+      b.el.style.top = ((-bubbleTmp.y * 0.5 + 0.5) * window.innerHeight).toFixed(1) + 'px';
+      if (time > b.until - 0.4) b.el.style.opacity = '0';
+    }
+  }
+
   function pickAt(px, py) {
     var offsets = [[0, 0], [12, 0], [-12, 0], [0, 12], [0, -12], [12, 12], [-12, -12], [12, -12], [-12, 12]];
     for (var off = 0; off < offsets.length; off++) {
@@ -3071,7 +3284,7 @@
       pointerNDC.y = -((py + offsets[off][1]) / window.innerHeight) * 2 + 1;
       raycaster.setFromCamera(pointerNDC, camera);
 
-      var hit = raycaster.intersectObjects([bodyMesh, headMesh], false);
+      var hit = raycaster.intersectObjects(villagerPool ? villagerPool.meshes : [bodyMesh, headMesh], false);
       if (hit.length) {
         var v = state.villagers[hit[0].instanceId];
         if (v && v.alive) { showVillager(v); return; }
@@ -3092,6 +3305,13 @@
           if (state.buildings[k].id === id) { showBuilding(state.buildings[k]); return; }
         }
       }
+    }
+    var phit = raycaster.intersectObjects(PROPS, true);
+    if (phit.length) {
+      var po = phit[0].object;
+      var pinfo = null;
+      while (po && !pinfo) { pinfo = (po.userData && po.userData.propInfo) || null; po = po.parent; }
+      if (pinfo) { showProp(pinfo, phit[0].instanceId); return; }
     }
     var terrain = worldGroup.getObjectByName('terrain');
     var thit = terrain ? raycaster.intersectObject(terrain, false) : [];
@@ -3198,6 +3418,16 @@
       (t.atWar ? row('교전 중', (tribeById(t.atWar) || {}).name || '-') : '') +
       '<div style="height:4px"></div>' + bars +
       '<div class="note">' + escapeHtml(t.note) + '</div></div>';
+    openModal(html);
+  }
+
+  function showProp(info, iid) {
+    var rows = row('분류', escapeHtml(info.sub));
+    if (info.name === '나무' && iid != null) rows += row('위치', '숲 ' + (iid + 1) + '번째 나무');
+    var html = '<div class="mHead"><div><div class="mTitle">' + escapeHtml(info.name) + '</div>' +
+      '<div class="mSub">' + escapeHtml(info.sub) + '</div></div>' +
+      '<button id="modalClose">✕</button></div><div class="mBody">' + rows +
+      '<div class="note">' + escapeHtml(info.desc) + '</div></div>';
     openModal(html);
   }
 
@@ -3628,6 +3858,9 @@
     updateCamera(false);
     feedClock += dt;
     if (feedDirty && feedClock > 0.25) { feedClock = 0; renderFeed(); }
+    bubbleClock += dt;
+    if (bubbleClock > 1.7) { bubbleClock = 0; maybeChat(time); }
+    updateBubbles(time);
     renderer.render(scene, camera);
   }
 
@@ -3645,9 +3878,18 @@
     }
 
     $('feedHead').addEventListener('click', function () {
+      if (feedMini) { feedMini = false; renderFeed(); return; }
       feedExpanded = !feedExpanded;
       $('feedbar').classList.toggle('expanded', feedExpanded);
       if (feedExpanded) feedUnread = 0;
+      renderFeed();
+    });
+
+    $('feedMin').addEventListener('click', function (e) {
+      if (e && e.stopPropagation) e.stopPropagation();
+      feedMini = true;
+      feedExpanded = false;
+      $('feedbar').classList.remove('expanded');
       renderFeed();
     });
 
