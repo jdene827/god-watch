@@ -67,4 +67,4 @@ jobs:
         with:
           name: god-watch-debug-apk
           path: app/build/outputs/apk/debug/*.apk
-          retention-days: 14
+          retention-days: 3
